@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Queueless | Queue Management</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script src="assets/js/main.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="index.html"><span class="brand-mark">Q</span><span>Queueless</span></a>
+    <nav class="site-nav" aria-label="Main navigation">
+      <a href="register.html">Get a token</a>
+      <a href="public-display.html">Live queue</a>
+      <a class="button button-small button-outline" href="admin-login.html">Admin</a>
+    </nav>
+  </header>
+  <main class="landing">
+    <section class="landing-copy">
+      <p class="eyebrow">QUEUE MANAGEMENT SYSTEM</p>
+      <h1>Spend less time waiting.</h1>
+      <p class="lead">Join a service queue, keep track of your place, and follow the live display from wherever you are.</p>
+      <div class="button-row">
+        <a class="button" href="register.html">Get a token <span aria-hidden="true">→</span></a>
+        <a class="button button-outline" href="public-display.html">View live queue</a>
+      </div>
+      <p class="muted small-text">A simple demo experience. No account needed.</p>
+    </section>
+    <section class="landing-card card" aria-label="Queue preview">
+      <div class="card-heading"><div><p class="eyebrow">NOW SERVING</p><h2 class="token-preview" id="landing-current">—</h2></div><span class="live-pill"><span class="live-dot"></span> Live</span></div>
+      <div class="divider"></div>
+      <p class="muted">Up next</p>
+      <div class="up-next" id="landing-next">Loading queue…</div>
+      <a class="text-link" href="public-display.html">See full queue <span aria-hidden="true">→</span></a>
+    </section>
+  </main>
+  <footer class="site-footer">Queueless <span data-current-year></span> · Frontend demonstration</footer>
+</body>
+</html>

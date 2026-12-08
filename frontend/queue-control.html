@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Queue Control | Queueless</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script src="assets/js/main.js" defer></script>
+  <script src="assets/js/queue.js" defer></script>
+</head>
+<body>
+  <header class="site-header admin-header">
+    <a class="brand" href="admin-dashboard.html"><span class="brand-mark">Q</span><span>Queueless <small>ADMIN</small></span></a>
+    <nav class="site-nav admin-nav" aria-label="Admin navigation"><a href="admin-dashboard.html">Dashboard</a><a href="token-management.html">Token Management</a><a class="active" href="queue-control.html">Queue Control</a><a href="public-display.html">Public Display</a><a href="index.html">Exit</a></nav>
+  </header>
+  <main class="page-shell">
+    <div class="page-heading"><p class="eyebrow">QUEUE OPERATIONS</p><h1>Queue Control</h1><p class="muted">Manage the current visitor and call the next person.</p></div>
+    <section class="queue-layout">
+      <article class="card serving-panel">
+        <p class="eyebrow">CURRENTLY SERVING</p>
+        <div class="big-token" id="control-current-number">—</div>
+        <div id="control-current-details" class="current-details"><p class="muted">No token is currently being served.</p></div>
+        <div class="queue-actions">
+          <button class="button button-full" type="button" id="complete-token" disabled>✓ Complete Current Token</button>
+          <button class="button button-full button-danger-outline" type="button" id="skip-token" disabled>Skip Token</button>
+        </div>
+        <button class="button button-outline button-full call-next-button" type="button" id="call-next">Call Next Token</button>
+        <p class="form-error" id="queue-message" role="status" hidden></p>
+      </article>
+      <section class="card table-card waiting-panel">
+        <div class="card-heading"><div><h2>Waiting tokens</h2><p class="muted small-text"><span id="control-waiting-count">0</span> visitors in the queue</p></div></div>
+        <div class="waiting-list" id="waiting-token-list"></div>
+        <p class="empty-state" id="waiting-empty" hidden>No waiting tokens.</p>
+      </section>
+    </section>
+  </main>
+  <footer class="site-footer">Queueless <span data-current-year></span> · Admin demo</footer>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Edit Closed Token | Queueless</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script src="assets/js/main.js" defer></script>
+  <script src="assets/js/admin.js" defer></script>
+</head>
+<body>
+  <header class="site-header admin-header">
+    <a class="brand" href="admin-dashboard.html"><span class="brand-mark">Q</span><span>Queueless <small>ADMIN</small></span></a>
+    <nav class="site-nav admin-nav" aria-label="Admin navigation"><a href="admin-dashboard.html">Dashboard</a><a class="active" href="token-management.html">Token Management</a><a href="queue-control.html">Queue Control</a><a href="public-display.html">Public Display</a><a href="index.html">Exit</a></nav>
+  </header>
+  <main class="page-shell narrow">
+    <a class="back-link" href="token-management.html">← Token Management</a>
+    <section class="card form-card">
+      <p class="eyebrow">CLOSED TOKEN</p>
+      <h1>Edit visitor details</h1>
+      <div class="closed-token-summary" id="closed-token-summary"></div>
+      <form id="closed-token-form" novalidate>
+        <label for="edit-name">Visitor name</label>
+        <input id="edit-name" name="visitorName" type="text" maxlength="80" required>
+        <label for="edit-mobile">Mobile number</label>
+        <input id="edit-mobile" name="mobile" type="tel" inputmode="tel" maxlength="20" required>
+        <label for="edit-service">Service</label>
+        <select id="edit-service" name="service" required>
+          <option value="Student Services">Student Services</option>
+          <option value="Accounts">Accounts</option>
+          <option value="Admissions">Admissions</option>
+          <option value="General Enquiry">General Enquiry</option>
+        </select>
+        <p class="form-error" id="closed-token-error" role="alert" hidden></p>
+        <p class="form-success" id="closed-token-success" role="status" hidden>Changes saved.</p>
+        <button class="button button-full" type="submit">Save Changes</button>
+      </form>
+    </section>
+  </main>
+  <footer class="site-footer">Queueless <span data-current-year></span> · Admin demo</footer>
+</body>
+</html>

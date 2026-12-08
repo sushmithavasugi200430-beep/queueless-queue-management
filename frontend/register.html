@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Visitor Registration | Queueless</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script src="assets/js/main.js" defer></script>
+  <script src="assets/js/registration.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="index.html"><span class="brand-mark">Q</span><span>Queueless</span></a>
+    <nav class="site-nav" aria-label="Main navigation"><a href="public-display.html">Live queue</a><a href="admin-login.html">Admin</a></nav>
+  </header>
+  <main class="page-shell narrow">
+    <a class="back-link" href="index.html">← Home</a>
+    <section class="card form-card">
+      <p class="eyebrow">VISITOR REGISTRATION</p>
+      <h1>Get your queue token</h1>
+      <p class="muted">Enter your details below. Your token will be ready right away.</p>
+      <form id="registration-form" novalidate>
+        <label for="service">Select service</label>
+        <select id="service" name="service" required>
+          <option value="">Choose a service</option>
+          <option value="Student Services">Student Services</option>
+          <option value="Accounts">Accounts</option>
+          <option value="Admissions">Admissions</option>
+          <option value="General Enquiry">General Enquiry</option>
+        </select>
+        <label for="visitor-name">Visitor name</label>
+        <input id="visitor-name" name="visitorName" type="text" autocomplete="name" maxlength="80" placeholder="Enter your full name" required>
+        <label for="mobile">Mobile number</label>
+        <input id="mobile" name="mobile" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="e.g. 98765 43210" required>
+        <p class="form-error" id="registration-error" role="alert" hidden></p>
+        <button class="button button-full" type="submit">Generate Token</button>
+      </form>
+      <p class="form-note">Your details are stored only in this browser for this demo.</p>
+    </section>
+  </main>
+  <footer class="site-footer">Queueless <span data-current-year></span></footer>
+</body>
+</html>

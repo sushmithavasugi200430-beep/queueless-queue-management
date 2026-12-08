@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin Login | Queueless</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <script src="assets/js/main.js" defer></script>
+  <script src="assets/js/admin.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="index.html"><span class="brand-mark">Q</span><span>Queueless</span></a>
+    <nav class="site-nav" aria-label="Main navigation"><a href="public-display.html">Public display</a><a href="index.html">Home</a></nav>
+  </header>
+  <main class="page-shell narrow login-shell">
+    <section class="card form-card">
+      <div class="login-symbol">Q</div>
+      <p class="eyebrow">ADMINISTRATION</p>
+      <h1>Admin login</h1>
+      <p class="muted">Enter any non-empty username and password to open the demo dashboard.</p>
+      <form id="admin-login-form" novalidate>
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" autocomplete="username" required>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <p class="form-error" id="login-error" role="alert" hidden></p>
+        <button class="button button-full" type="submit">Login</button>
+      </form>
+      <p class="form-note">Demo only — no credentials are checked or stored.</p>
+    </section>
+  </main>
+  <footer class="site-footer">Queueless <span data-current-year></span></footer>
+</body>
+</html>
