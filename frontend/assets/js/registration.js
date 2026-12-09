@@ -13,7 +13,7 @@
     error.hidden = false;
   }
 
-  form.addEventListener("submit", function (event) {
+  form.addEventListener("submit", async function (event) {
     event.preventDefault();
     error.hidden = true;
 
@@ -36,11 +36,22 @@
       return;
     }
 
-    const token = window.QueuelessStore.addToken({
-      service: service,
-      visitorName: visitorName,
-      mobile: mobile
-    });
-    window.location.href = "token-confirmation.html?id=" + encodeURIComponent(token.id);
+    const submitButton = form.querySelector('button[type="submit"]');
+    submitButton.disabled = true;
+    try {
+      const response = await window.QueuelessApi.request("register_visitor.php", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          service: service,
+          visitor_name: visitorName,
+          mobile: mobile
+        })
+      });
+      window.location.href = "token-confirmation.html?id=" + encodeURIComponent(response.data.id);
+    } catch (requestError) {
+      showError(requestError.message);
+      submitButton.disabled = false;
+    }
   });
 })();

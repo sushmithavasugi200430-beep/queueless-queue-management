@@ -3,7 +3,8 @@ declare(strict_types=1);
 
 // Local XAMPP settings. Set QUEUELESS_DB_PASS if the MySQL root account has a password.
 $databasePassword = getenv('QUEUELESS_DB_PASS');
-define('DB_HOST', 'localhost');
+define('DB_HOST', '127.0.0.1');
+define('DB_PORT', 3306);
 define('DB_NAME', 'queueless_db');
 define('DB_USER', 'root');
 define('DB_PASS', $databasePassword === false ? '' : $databasePassword);

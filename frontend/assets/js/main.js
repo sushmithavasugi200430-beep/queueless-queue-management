@@ -3,6 +3,7 @@
 
   const STORAGE_KEY = "queueless.tokens.v1";
   const AVERAGE_SERVICE_MINUTES = 5;
+  const API_BASE_URL = new URL("../backend/api/", window.location.href).toString();
 
   function minutesAgo(minutes) {
     return new Date(Date.now() - minutes * 60 * 1000).toISOString();
@@ -141,31 +142,53 @@
     });
   }
 
-  function renderLandingPreview() {
+  async function requestApi(endpoint, options) {
+    const response = await fetch(new URL(endpoint, API_BASE_URL), options);
+    let payload;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      throw new Error("The server returned an invalid response.");
+    }
+    if (!payload || typeof payload !== "object") {
+      throw new Error("The server returned an invalid response.");
+    }
+    if (!response.ok || payload.success !== true) {
+      throw new Error(payload.message || "The request could not be completed.");
+    }
+    return payload;
+  }
+
+  async function renderLandingPreview() {
     const currentElement = document.getElementById("landing-current");
     if (!currentElement) {
       return;
     }
-    const tokens = getTokens();
-    const current = getCurrent(tokens);
-    currentElement.textContent = current ? current.id : "—";
     const nextElement = document.getElementById("landing-next");
-    const waiting = getWaiting(tokens).slice(0, 3);
-    nextElement.replaceChildren();
-    if (waiting.length === 0) {
-      nextElement.textContent = "No visitors waiting";
-      return;
+    try {
+      const response = await requestApi("public_display.php");
+      const queue = response.data;
+      const current = queue.currently_serving;
+      currentElement.textContent = current ? current.token_number : "—";
+      nextElement.replaceChildren();
+      if (queue.upcoming_tokens.length === 0) {
+        nextElement.textContent = "No visitors waiting";
+        return;
+      }
+      queue.upcoming_tokens.slice(0, 3).forEach(function (token) {
+        const row = document.createElement("div");
+        row.className = "preview-row";
+        const number = document.createElement("strong");
+        number.textContent = token.token_number;
+        const service = document.createElement("span");
+        service.textContent = token.service;
+        row.append(number, service);
+        nextElement.append(row);
+      });
+    } catch (error) {
+      currentElement.textContent = "—";
+      nextElement.textContent = error.message;
     }
-    waiting.forEach(function (token) {
-      const row = document.createElement("div");
-      row.className = "preview-row";
-      const number = document.createElement("strong");
-      number.textContent = token.id;
-      const service = document.createElement("span");
-      service.textContent = token.service;
-      row.append(number, service);
-      nextElement.append(row);
-    });
   }
 
   document.querySelectorAll("[data-current-year]").forEach(function (element) {
@@ -186,5 +209,8 @@
     statusBadge: statusBadge,
     statusLabel: statusLabel,
     updateToken: updateToken
+  };
+  window.QueuelessApi = {
+    request: requestApi
   };
 })();

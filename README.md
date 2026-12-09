@@ -100,15 +100,13 @@ Queueless/
 
 ### A. Prepare the database with XAMPP
 
-1. Open the **XAMPP Control Panel** and start **MySQL**. Start **Apache** as well if you plan to use phpMyAdmin through XAMPP.
-2. Open `http://localhost/phpmyadmin` in a browser and sign in to your local MySQL server.
-3. Select **Import**, choose `database/schema.sql`, then click **Import** or **Go**.
-4. Confirm that the `queueless_db` database and its tables were created. The schema inserts the demo admin account and the sample services.
+1. Start the existing local MySQL service (the configured connection is `127.0.0.1:3306`).
+2. The configured database name is `queueless_db`. Do not import `database/schema.sql` if this database already exists: importing the schema can add tables and seed services/admin data. Import it only when setting up a new database.
 
 ### B. Configure and run the PHP backend
 
 1. In VS Code, open **Terminal** → **New Terminal**. Make sure the terminal is at the project root (`C:\Projects\queueless`).
-2. If your MySQL `root` account has a password, set it for this terminal before starting PHP:
+2. The backend connects to MySQL at `127.0.0.1:3306` as `root`. The password defaults to empty. If your MySQL `root` account has a password, set it for this terminal before starting PHP:
    ```powershell
    $env:QUEUELESS_DB_PASS = "your-local-MySQL-root-password"
    ```
@@ -118,23 +116,21 @@ Queueless/
    C:\xampp\php\php.exe -S 127.0.0.1:8000 -t C:\Projects\queueless
    ```
    If `php` is already on your PATH, you can use `php -S 127.0.0.1:8000 -t C:\Projects\queueless` instead. Keep this terminal open while testing.
-4. The backend API base URL is `http://127.0.0.1:8000/backend/api/`. For example, the visitor-registration endpoint is `http://127.0.0.1:8000/backend/api/register_visitor.php`.
+4. Open `http://127.0.0.1:8000/` for the frontend homepage. The backend API base URL is `http://127.0.0.1:8000/backend/api/`. For example, the visitor-registration endpoint is `http://127.0.0.1:8000/backend/api/register_visitor.php`.
 
-### C. Run the frontend
+### C. Open and test the application
 
-1. In VS Code Explorer, open the `frontend` folder.
-2. Right-click `frontend/index.html` and select **Open with Live Server**. If Live Server is not installed, install it from the VS Code Extensions view first.
-3. The home page should open in your browser, usually at `http://127.0.0.1:5500/frontend/index.html`.
+Open `http://127.0.0.1:8000/`. The visitor registration, token confirmation, and public queue display use the PHP APIs on the same server. Registering a visitor requires a running MySQL service and the existing `queueless_db` database.
 
-**Current integration note:** The frontend JavaScript still uses sample data in the browser; it does not yet call the PHP APIs. Test backend endpoints separately with a REST client, such as the Thunder Client VS Code extension. The backend admin login endpoint verifies the demo credentials, but the current frontend login page is still a local demo and does not use that endpoint.
+The registration endpoint accepts a JSON `POST` with `service`, `visitor_name`, and `mobile`. The public display endpoint accepts `GET`; token status accepts `GET` with `token_id`. Admin and queue-management screens remain browser demos and are not connected to the PHP admin APIs.
 
 ## 9. Current Development Status
 
-The project is in **Phase 2 – Core Development**. The PHP API files and MySQL schema are in place. Configure the local database connection and import the schema before testing the APIs. Frontend-to-API integration remains to be completed, so the browser pages currently demonstrate sample data rather than database-backed queue data.
+The project is in **Phase 2 – Core Development**. The PHP API files and MySQL schema are in place. Configure the local database connection and ensure `queueless_db` exists before registering visitors. Visitor registration, token confirmation, and the public queue display use the database-backed APIs. Admin and queue-management screens still demonstrate sample browser data.
 
 ## 10. Future Enhancements
 
-- Connect the frontend pages to the PHP endpoints using `fetch()`.
+- Connect the admin and queue-management screens to the PHP endpoints.
 - Add end-to-end testing for frontend and API workflows.
 - Add real-time queue updates.
 - Prepare deployment configuration and production security settings.
