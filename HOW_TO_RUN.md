@@ -1,0 +1,161 @@
+# How to Run Queueless
+
+Queueless is a full-stack queue management system consisting of:
+- **Frontend:** React + React Router + TypeScript + Vite (`frontend/`)
+- **Backend:** PHP 8+ REST/JSON API with PDO (`backend/api/`)
+- **Database:** MySQL / MariaDB via XAMPP (`database/schema.sql`)
+
+---
+
+## Architecture & Connection Flow
+
+1. **Development mode (recommended):**
+   - **MySQL** runs on `127.0.0.1:3306` serving `queueless_db`.
+   - **PHP built-in server** runs at `http://127.0.0.1:8000` with document root `c:\Projects\queueless`.
+   - **Vite / React Router dev server** runs at `http://localhost:5173` (or `http://127.0.0.1:5173`) and proxies `/backend/*` requests to `http://127.0.0.1:8000` (configured in `frontend/vite.config.ts`), keeping frontend and API requests same-origin so admin session cookies (`PHPSESSID`) work reliably.
+2. **Production build mode:**
+   - Building `frontend/` (`npm run build`) generates `frontend/build/client` and `frontend/build/server/index.js`.
+   - Running `npm run start` serves the React Router app on `http://localhost:3000`, which communicates with `http://127.0.0.1:8000/backend/api` via CORS (origins configured in `backend/config/config.php`).
+
+---
+
+## Prerequisites
+
+- **XAMPP** (provides PHP `C:\xampp\php\php.exe` and MySQL `C:\xampp\mysql\bin\mysqld.exe` / `mysql.exe`), or standalone PHP 8+ (with `pdo_mysql`) and MySQL 8+/MariaDB.
+- **Node.js** (v20+ / v22+ / v24+) and **npm**.
+
+---
+
+## Step 1: Start & Set Up the MySQL Database
+
+1. **Start MySQL** (via XAMPP Control Panel → **Start** next to **MySQL**, or from a terminal):
+   ```powershell
+   C:\xampp\mysql\bin\mysqld.exe --defaults-file=C:\xampp\mysql\bin\my.ini --standalone
+   ```
+   *(Keep this window open if running from the terminal.)*
+
+2. **Initialize the database (first-time setup only):**
+   If `queueless_db` does not exist yet, import `database/schema.sql`:
+   ```powershell
+   Get-Content c:\Projects\queueless\database\schema.sql | C:\xampp\mysql\bin\mysql.exe -h 127.0.0.1 -u root
+   ```
+   This creates:
+   - Database `queueless_db`
+   - Tables: `admin_users`, `services`, `queue_tokens`, `service_counters`
+   - Default services: `Student Services`, `Accounts`, `Admissions`, `General Enquiry`
+   - Default admin user: `admin`
+
+3. **Apply migrations (if using an older existing database):**
+   Ensure the `cancelled` status enum value is present in `queue_tokens`:
+   ```powershell
+   Get-Content c:\Projects\queueless\database\migrations\20261209_add_cancelled_token_status.sql | C:\xampp\mysql\bin\mysql.exe -h 127.0.0.1 -u root queueless_db
+   ```
+
+4. **Optional — Set or reset the MySQL `admin` password:**
+   If you want to set a known password for the database `admin` account (for example `1234` for local testing), generate a bcrypt hash with PHP and update `admin_users`:
+   ```powershell
+   C:\xampp\php\php.exe -r "echo password_hash('your-password', PASSWORD_DEFAULT);"
+   ```
+   Then run in MySQL (replacing `<generated-hash>`):
+   ```sql
+   USE queueless_db;
+   UPDATE admin_users SET password_hash = '<generated-hash>' WHERE username = 'admin';
+   ```
+
+---
+
+## Step 2: Configure & Start the PHP Backend
+
+1. **Database environment configuration (`backend/.env`):**
+   If `backend/.env` does not exist, copy `backend/.env.example` to `backend/.env`:
+   ```env
+   QUEUELESS_DB_HOST=127.0.0.1
+   QUEUELESS_DB_PORT=3306
+   QUEUELESS_DB_NAME=queueless_db
+   QUEUELESS_DB_USER=root
+   QUEUELESS_DB_PASS=
+   ```
+   Update `QUEUELESS_DB_PASS` if your MySQL `root` user has a password.
+
+2. **Start the PHP development server** from the project root (`c:\Projects\queueless`):
+   ```powershell
+   Set-Location c:\Projects\queueless
+   C:\xampp\php\php.exe -S 127.0.0.1:8000 -t c:\Projects\queueless
+   ```
+   *(If `php` is on your system `PATH`, `php -S 127.0.0.1:8000 -t .` works too. Keep this terminal open.)*
+
+3. **Verify the backend & database connection:**
+   Open `http://127.0.0.1:8000/backend/api/public_display.php` in your browser or run:
+   ```powershell
+   Invoke-RestMethod http://127.0.0.1:8000/backend/api/public_display.php
+   ```
+   You should see JSON with `"success": true`.
+
+---
+
+## Step 3: Install & Start the React Frontend
+
+1. **Check `frontend/.env`:**
+   In development, `frontend/.env` sets:
+   ```env
+   VITE_BACKEND_ORIGIN=http://127.0.0.1:8000
+   ```
+   Leave `VITE_API_BASE_URL` commented out during `npm run dev` so Vite's proxy (`/backend` → `http://127.0.0.1:8000`) handles all API requests on the same origin.
+
+2. **Install dependencies** (first time only):
+   ```powershell
+   Set-Location c:\Projects\queueless\frontend
+   npm install
+   ```
+   > **Windows PowerShell note:** If `npm` fails with `running scripts is disabled on this system` (`npm.ps1` ExecutionPolicy error), use `npm.cmd` instead (e.g., `npm.cmd install`, `npm.cmd run dev`).
+
+3. **Start the frontend development server:**
+   ```powershell
+   Set-Location c:\Projects\queueless\frontend
+   npm run dev
+   ```
+   Open the URL printed in the terminal (typically `http://localhost:5173/`).
+
+---
+
+## Step 4: Using & Verifying the Application
+
+Once **MySQL**, **PHP (`:8000`)**, and **Frontend (`:5173`)** are all running:
+
+| Page | URL | Purpose |
+| --- | --- | --- |
+| Visitor Registration | `http://localhost:5173/` | Click **Test backend connection** (should turn green), register a visitor to generate a token, refresh status, look up a token, or cancel a waiting token. |
+| Public Queue Display | `http://localhost:5173/display` | Live board showing currently serving and waiting tokens (auto-refreshes every 15 seconds). |
+| Admin Login | `http://localhost:5173/admin/login` | Sign in against `admin_users` in MySQL (`POST /backend/api/admin_auth.php`). |
+| Admin Dashboard | `http://localhost:5173/admin/dashboard` | View dashboard stats, inspect all tokens, call next token, mark tokens completed/skipped, and edit skipped token details. |
+
+---
+
+## Running a Production Build (Optional)
+
+To test the production SSR build:
+
+1. In `frontend/.env`, uncomment or set `VITE_API_BASE_URL=http://127.0.0.1:8000/backend/api`.
+2. Build and start the React Router server:
+   ```powershell
+   Set-Location c:\Projects\queueless\frontend
+   npm run build
+   npm run start
+   ```
+3. Keep MySQL (`3306`) and PHP (`127.0.0.1:8000`) running, then open `http://127.0.0.1:3000/`.
+   *(Using `127.0.0.1:3000` keeps the host consistent with `127.0.0.1:8000` so `SameSite=Lax` admin session cookies are sent by the browser.)*
+
+---
+
+## Troubleshooting
+
+- **"Unable to connect to the database" / PHP connection refused:**
+  Ensure MySQL is running on `127.0.0.1:3306` and credentials in `backend/.env` match your local MySQL server.
+- **Visitor cancellation fails:**
+  Confirm `database/migrations/20261209_add_cancelled_token_status.sql` has been applied so `queue_tokens.status` includes `'cancelled'`.
+- **Admin login fails with "Invalid username or password":**
+  Note that `admin / 1234` is only for offline demo mode when the PHP API is down. When connected to MySQL, `admin_auth.php` verifies against the bcrypt `password_hash` stored in `queueless_db.admin_users`. See Step 1.4 to reset the password if needed.
+- **PowerShell blocks `npm` (`PSSecurityException`):**
+  Run `npm.cmd` instead of `npm` (for example: `npm.cmd run dev`).
+- **Port `8000` or `5173` already in use:**
+  Stop the existing process on that port, or start PHP on another port (e.g., `8080`) and update `VITE_BACKEND_ORIGIN=http://127.0.0.1:8080` in `frontend/.env`.

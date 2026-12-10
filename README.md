@@ -6,7 +6,7 @@
 
 ## 2. Project Overview
 
-Queueless is a web-based queue management system designed to make service queues easier to use and manage. Visitors can register for a service and receive a digital queue token. Backend API endpoints support administrator authentication and queue management. The frontend currently uses sample browser data and has not yet been connected to those APIs.
+Queueless is a web-based queue management system designed to make service queues easier to use and manage. Its React frontend lets visitors register for a service and receive a digital queue token. Visitor registration, token confirmation, and the public queue display use the PHP APIs; the admin and queue-management screens currently use sample browser data.
 
 ## 3. Project Objectives
 
@@ -20,6 +20,7 @@ Queueless is a web-based queue management system designed to make service queues
 - Visitor Registration
 - Digital Token Generation
 - Token Confirmation
+- Visitor Token Cancellation
 - Public Queue Display
 - Admin Login
 - Admin Dashboard
@@ -27,7 +28,7 @@ Queueless is a web-based queue management system designed to make service queues
 - Queue Control
 - Closed Token Editing
 
-The project contains frontend screens and backend endpoints for these features. The frontend screens are not yet connected to the backend APIs.
+The project contains React frontend screens and PHP API endpoints for these features. Visitor and public-display flows use the APIs; the admin demo screens are not yet connected to them.
 
 ## 5. Project Modules
 
@@ -43,7 +44,7 @@ The project contains frontend screens and backend endpoints for these features. 
 
 ## 6. Technology Stack
 
-- **Frontend:** HTML5, CSS, and JavaScript
+- **Frontend:** React, Vite, and CSS
 - **Backend:** PHP with PDO
 - **Database:** MySQL (local development with XAMPP)
 - **API style:** PHP endpoints returning JSON
@@ -58,6 +59,7 @@ Queueless/
 ├── backend/
 │   ├── api/
 │   │   ├── admin_auth.php
+│   │   ├── cancel_token.php
 │   │   ├── dashboard_stats.php
 │   │   ├── edit_closed_token.php
 │   │   ├── generate_token.php
@@ -70,27 +72,29 @@ Queueless/
 │       ├── config.php
 │       └── db.php
 ├── database/
-│   └── schema.sql
+│   ├── schema.sql
+│   └── migrations/
+│       └── 20261209_add_cancelled_token_status.sql
 ├── frontend/
+│   ├── package.json
+│   ├── vite.config.js
+│   ├── src/
+│   │   ├── App.jsx
+│   │   ├── api.js
+│   │   ├── main.jsx
+│   │   └── store.js
 │   ├── index.html
 │   ├── register.html
 │   ├── token-confirmation.html
 │   ├── public-display.html
-│   ├── public-queue-display.html
 │   ├── admin-login.html
 │   ├── admin-dashboard.html
 │   ├── token-management.html
 │   ├── queue-control.html
 │   ├── closed-token-edit.html
 │   └── assets/
-│       ├── css/
-│       │   └── style.css
-│       └── js/
-│           ├── main.js
-│           ├── registration.js
-│           ├── token.js
-│           ├── admin.js
-│           └── queue.js
+│       └── css/
+│           └── style.css
 ├── documentation/
 │   └── README.md
 └── README.md
@@ -101,16 +105,35 @@ Queueless/
 ### A. Prepare the database with XAMPP
 
 1. Start the existing local MySQL service (the configured connection is `127.0.0.1:3306`).
-2. The configured database name is `queueless_db`. Do not import `database/schema.sql` if this database already exists: importing the schema can add tables and seed services/admin data. Import it only when setting up a new database.
+2. The configured database name is `queueless_db`. Do not import `database/schema.sql` if this database already exists: importing the schema can add tables and seed services/admin data. Import it only when setting up a new database. For an existing database, apply `database/migrations/20261209_add_cancelled_token_status.sql` to enable the cancellation status.
 
-### B. Configure and run the PHP backend
+### B. Install and build the React frontend
+
+1. Install Node.js and npm if they are not already installed.
+2. In a terminal, move to the frontend folder and install dependencies:
+   ```powershell
+   Set-Location C:\Projects\queueless\frontend
+   npm install
+   ```
+3. Build the React pages:
+   ```powershell
+   npm run build
+   ```
+   The production files are written to `frontend/dist/`.
+
+### C. Configure and run the PHP backend
 
 1. In VS Code, open **Terminal** → **New Terminal**. Make sure the terminal is at the project root (`C:\Projects\queueless`).
-2. The backend connects to MySQL at `127.0.0.1:3306` as `root`. The password defaults to empty. If your MySQL `root` account has a password, set it for this terminal before starting PHP:
-   ```powershell
-   $env:QUEUELESS_DB_PASS = "your-local-MySQL-root-password"
+2. The database connection defaults are host `127.0.0.1`, port `3306`, database `queueless_db`, user `root`, and an empty password. To use a file, copy `backend/.env.example` to `backend/.env` or create a project-root `.env` and set `QUEUELESS_DB_HOST`, `QUEUELESS_DB_PORT`, `QUEUELESS_DB_NAME`, `QUEUELESS_DB_USER`, and `QUEUELESS_DB_PASS`. The backend reads the project-root file first and then `backend/.env`; values already set in the PHP process environment take precedence. Alternatively, set variables in the same terminal before starting PHP:
+   **Command Prompt (CMD):**
+   ```cmd
+   set "QUEUELESS_DB_PASS=your-local-MySQL-password"
    ```
-   Leave this variable unset if the account has an empty password. Do not put your real password in a public repository.
+   **PowerShell:**
+   ```powershell
+   $env:QUEUELESS_DB_PASS = "your-local-MySQL-password"
+   ```
+   Set any other connection value the same way, replacing `PASS` with `HOST`, `PORT`, `NAME`, or `USER`. Leave `QUEUELESS_DB_PASS` unset if the account has an empty password. Do not put your real password in a public repository.
 3. Start PHP's local development server:
    ```powershell
    C:\xampp\php\php.exe -S 127.0.0.1:8000 -t C:\Projects\queueless
@@ -118,15 +141,19 @@ Queueless/
    If `php` is already on your PATH, you can use `php -S 127.0.0.1:8000 -t C:\Projects\queueless` instead. Keep this terminal open while testing.
 4. Open `http://127.0.0.1:8000/` for the frontend homepage. The backend API base URL is `http://127.0.0.1:8000/backend/api/`. For example, the visitor-registration endpoint is `http://127.0.0.1:8000/backend/api/register_visitor.php`.
 
-### C. Open and test the application
+### D. Open and test the application
 
-Open `http://127.0.0.1:8000/`. The visitor registration, token confirmation, and public queue display use the PHP APIs on the same server. Registering a visitor requires a running MySQL service and the existing `queueless_db` database.
+Open `http://127.0.0.1:8000/`. The root PHP page serves the built React app from `frontend/dist/`. The visitor registration, token confirmation, and public queue display use the PHP APIs on the same server. Registering a visitor requires a running MySQL service and the existing `queueless_db` database.
+
+For frontend development with Vite hot reload, keep the PHP server running on port `8000`, open a second terminal in `frontend/`, run `npm run dev`, and visit `http://127.0.0.1:5173/`. Vite proxies `/backend` API requests to the PHP server.
 
 The registration endpoint accepts a JSON `POST` with `service`, `visitor_name`, and `mobile`. The public display endpoint accepts `GET`; token status accepts `GET` with `token_id`. Admin and queue-management screens remain browser demos and are not connected to the PHP admin APIs.
 
+The token confirmation screen can refresh token/queue status and cancel a waiting token. Cancellation uses `POST cancel_token.php` with `token_id` and the registered `mobile`; the endpoint verifies both and rejects tokens that are no longer waiting.
+
 ## 9. Current Development Status
 
-The project is in **Phase 2 – Core Development**. The PHP API files and MySQL schema are in place. Configure the local database connection and ensure `queueless_db` exists before registering visitors. Visitor registration, token confirmation, and the public queue display use the database-backed APIs. Admin and queue-management screens still demonstrate sample browser data.
+The project is in **Phase 2 – Core Development**. All frontend pages are rendered with React and built with Vite. The PHP API files and MySQL schema are in place. Configure the local database connection and ensure `queueless_db` exists before registering visitors. Visitor registration, token confirmation, and the public queue display use the database-backed APIs. Admin and queue-management screens still demonstrate sample browser data.
 
 ## 10. Future Enhancements
 

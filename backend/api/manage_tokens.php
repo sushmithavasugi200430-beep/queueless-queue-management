@@ -79,11 +79,11 @@ try {
         ], 422);
     }
     $status = strtolower(trim($statusInput));
-    $validStatuses = ['all', 'waiting', 'serving', 'completed', 'skipped'];
+    $validStatuses = ['all', 'waiting', 'serving', 'completed', 'skipped', 'cancelled'];
     if (!in_array($status, $validStatuses, true)) {
         json_response([
             'success' => false,
-            'message' => 'status must be all, waiting, serving, completed, or skipped.',
+            'message' => 'status must be all, waiting, serving, completed, skipped, or cancelled.',
         ], 422);
     }
 

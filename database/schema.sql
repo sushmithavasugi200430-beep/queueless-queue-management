@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS queue_tokens (
   token_number INT UNSIGNED NOT NULL,
   visitor_name VARCHAR(100) NOT NULL,
   mobile VARCHAR(25) NOT NULL,
-  status ENUM('waiting', 'serving', 'completed', 'skipped') NOT NULL DEFAULT 'waiting',
+  status ENUM('waiting', 'serving', 'completed', 'skipped', 'cancelled') NOT NULL DEFAULT 'waiting',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   called_at DATETIME NULL,
   completed_at DATETIME NULL,

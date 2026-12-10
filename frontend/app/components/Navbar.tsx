@@ -16,6 +16,9 @@ export function Navbar() {
         <Link to="/" className={linkClass("/")}>
           Visitor Registration
         </Link>
+        <Link to="/token-confirmation" className={linkClass("/token-confirmation")}>
+          Token Confirmation
+        </Link>
         <Link to="/display" className={linkClass("/display")}>
           Public Queue Display
         </Link>

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { Navbar } from "../components/Navbar";
 import { useQueue } from "../context/QueueContext";
@@ -8,12 +8,18 @@ export function meta() {
 }
 
 export default function AdminLogin() {
-  const { loginAdmin, apiError, isApiOnline, clearApiError } = useQueue();
+  const { loginAdmin, isAdminLoggedIn, isLoading, apiError, isApiOnline, clearApiError } = useQueue();
   const navigate = useNavigate();
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("1234");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!isLoading && isAdminLoggedIn) {
+      navigate("/admin/dashboard", { replace: true });
+    }
+  }, [isLoading, isAdminLoggedIn, navigate]);
 
   const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();

@@ -1,25 +1,105 @@
 <?php
 declare(strict_types=1);
 
-// Local XAMPP settings. Set QUEUELESS_DB_PASS if the MySQL root account has a password.
-$databasePassword = getenv('QUEUELESS_DB_PASS');
-define('DB_HOST', '127.0.0.1');
-define('DB_PORT', 3306);
-define('DB_NAME', 'queueless_db');
-define('DB_USER', 'root');
+function load_queue_database_env_file(string $path): array
+{
+    if (!is_file($path)) {
+        return [];
+    }
+
+    $lines = file($path, FILE_IGNORE_NEW_LINES);
+    if ($lines === false) {
+        throw new RuntimeException('Unable to read database environment file: ' . $path);
+    }
+
+    $values = [];
+    foreach ($lines as $line) {
+        $line = trim($line);
+        if ($line === '' || $line[0] === '#') {
+            continue;
+        }
+        if (strpos($line, 'export ') === 0) {
+            $line = substr($line, 7);
+        }
+
+        $separator = strpos($line, '=');
+        if ($separator === false) {
+            continue;
+        }
+
+        $name = trim(substr($line, 0, $separator));
+        if (!in_array($name, [
+            'QUEUELESS_DB_HOST',
+            'QUEUELESS_DB_PORT',
+            'QUEUELESS_DB_NAME',
+            'QUEUELESS_DB_USER',
+            'QUEUELESS_DB_PASS',
+        ], true)) {
+            continue;
+        }
+
+        $value = trim(substr($line, $separator + 1));
+        if (
+            strlen($value) >= 2
+            && (($value[0] === '"' && substr($value, -1) === '"')
+                || ($value[0] === "'" && substr($value, -1) === "'"))
+        ) {
+            $value = substr($value, 1, -1);
+        }
+        $values[$name] = $value;
+    }
+
+    return $values;
+}
+
+$projectRoot = dirname(__DIR__, 2);
+$fileEnvironment = array_merge(
+    load_queue_database_env_file($projectRoot . '/.env'),
+    load_queue_database_env_file(dirname(__DIR__) . '/.env')
+);
+$databaseEnvironmentValue = static function (string $name) use ($fileEnvironment) {
+    $value = getenv($name);
+    if ($value !== false) {
+        return $value;
+    }
+    if (isset($_ENV[$name])) {
+        return (string) $_ENV[$name];
+    }
+    if (isset($_SERVER[$name])) {
+        return (string) $_SERVER[$name];
+    }
+    return $fileEnvironment[$name] ?? false;
+};
+
+// Process environment values take precedence over backend/.env and project-root .env.
+$databaseHost = $databaseEnvironmentValue('QUEUELESS_DB_HOST');
+$databasePort = $databaseEnvironmentValue('QUEUELESS_DB_PORT');
+$databaseName = $databaseEnvironmentValue('QUEUELESS_DB_NAME');
+$databaseUser = $databaseEnvironmentValue('QUEUELESS_DB_USER');
+$databasePassword = $databaseEnvironmentValue('QUEUELESS_DB_PASS');
+define('DB_HOST', $databaseHost === false || $databaseHost === '' ? '127.0.0.1' : $databaseHost);
+define('DB_PORT', $databasePort === false || $databasePort === '' ? 3306 : $databasePort);
+define('DB_NAME', $databaseName === false || $databaseName === '' ? 'queueless_db' : $databaseName);
+define('DB_USER', $databaseUser === false || $databaseUser === '' ? 'root' : $databaseUser);
 define('DB_PASS', $databasePassword === false ? '' : $databasePassword);
 define('DB_CHARSET', 'utf8mb4');
 
-// Allow the default VS Code Live Server origins to call the local XAMPP API.
+// Allow the React Vite development server, React Router serve, PHP dev server, and legacy Live Server origins.
 $allowedOrigins = [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+    'http://localhost:8000',
+    'http://127.0.0.1:8000',
     'http://localhost:5500',
     'http://127.0.0.1:5500',
 ];
 $requestOrigin = $_SERVER['HTTP_ORIGIN'] ?? '';
+header('Vary: Origin');
 if (in_array($requestOrigin, $allowedOrigins, true)) {
     header('Access-Control-Allow-Origin: ' . $requestOrigin);
     header('Access-Control-Allow-Credentials: true');
-    header('Vary: Origin');
 }
 header('Access-Control-Allow-Methods: GET, POST, PATCH, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, X-Requested-With');
@@ -31,6 +111,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
 
 function json_response(array $payload, int $statusCode = 200): void
 {
+    $payload = array_merge([
+        'success' => $statusCode >= 200 && $statusCode < 300,
+        'data' => null,
+        'message' => '',
+    ], $payload);
+
     http_response_code($statusCode);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
@@ -61,8 +147,13 @@ function request_data(): array
     $contentType = strtolower($_SERVER['CONTENT_TYPE'] ?? '');
     if (strpos($contentType, 'application/json') !== false) {
         $rawBody = file_get_contents('php://input');
-        $data = json_decode($rawBody === false ? '' : $rawBody, true);
-        if (json_last_error() !== JSON_ERROR_NONE || !is_array($data)) {
+        $jsonBody = $rawBody === false ? '' : $rawBody;
+        $data = json_decode($jsonBody, true);
+        if (
+            json_last_error() !== JSON_ERROR_NONE
+            || !is_array($data)
+            || strpos(ltrim($jsonBody), '{') !== 0
+        ) {
             json_response([
                 'success' => false,
                 'message' => 'The request body must be a valid JSON object.',
@@ -341,11 +432,14 @@ function find_queue_token(PDO $pdo, string $identifier): ?array
     return $token === false ? null : $token;
 }
 
-function database_error_response(PDOException $exception): void
+function database_error_response(
+    PDOException $exception,
+    string $message = 'A database error occurred. Check the server log for details.'
+): void
 {
     error_log('Queueless database error: ' . $exception->getMessage());
     json_response([
         'success' => false,
-        'message' => 'A database error occurred. Check the server log for details.',
+        'message' => $message,
     ], 500);
 }

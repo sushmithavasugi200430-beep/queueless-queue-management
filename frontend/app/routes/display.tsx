@@ -10,6 +10,7 @@ export default function PublicQueueDisplay() {
   const { tokens, isLoading, isApiOnline, apiError, refreshPublicQueue } = useQueue();
 
   useEffect(() => {
+    void refreshPublicQueue();
     const intervalId = window.setInterval(() => {
       void refreshPublicQueue();
     }, 15000);

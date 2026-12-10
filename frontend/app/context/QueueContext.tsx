@@ -93,7 +93,8 @@ class QueueApiError extends Error {
 }
 
 const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/backend/api"
+  import.meta.env.VITE_API_BASE_URL ||
+  (import.meta.env.DEV ? "/backend/api" : "http://127.0.0.1:8000/backend/api")
 ).replace(/\/+$/, "");
 
 const QueueContext = createContext<QueueContextValue | null>(null);
@@ -125,9 +126,12 @@ async function requestApi<T>(
   try {
     payload = (await response.json()) as ApiEnvelope<T>;
   } catch {
+    const isProxyUnreachable = response.status === 502 || response.status === 503 || response.status === 504;
     throw new QueueApiError(
-      `The PHP API returned an invalid response (${response.status}).`,
-      response.status,
+      isProxyUnreachable
+        ? `Could not connect to the PHP API via ${API_BASE_URL}. Check that the PHP server is running on port 8000.`
+        : `The PHP API returned an invalid response (${response.status}).`,
+      isProxyUnreachable ? null : response.status,
     );
   }
 
@@ -226,7 +230,7 @@ export function QueueProvider({ children }: { children: ReactNode }) {
   const checkBackendConnection = async (): Promise<ConnectionCheckResult> => {
     let endpointUrl: URL;
     try {
-      endpointUrl = new URL(`${API_BASE_URL}/public_display.php`);
+      endpointUrl = new URL(`${API_BASE_URL}/public_display.php`, window.location.origin);
       if (endpointUrl.protocol !== "http:" && endpointUrl.protocol !== "https:") {
         throw new Error("URL must use HTTP or HTTPS.");
       }

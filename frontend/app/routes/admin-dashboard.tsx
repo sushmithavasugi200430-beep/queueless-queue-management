@@ -16,6 +16,7 @@ export default function AdminDashboard() {
   const {
     tokens,
     isAdminLoggedIn,
+    isLoading,
     isApiOnline,
     apiError,
     dashboardStats,
@@ -35,12 +36,13 @@ export default function AdminDashboard() {
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
+    if (isLoading) return;
     if (!isAdminLoggedIn) {
       navigate("/admin/login", { replace: true });
       return;
     }
     void loadAdminData();
-  }, [isAdminLoggedIn, loadAdminData, navigate]);
+  }, [isLoading, isAdminLoggedIn, loadAdminData, navigate]);
 
   const waitingTokens = tokens.filter((token) => token.status === "waiting");
   const servingTokens = tokens.filter((token) => token.status === "serving");
@@ -67,6 +69,17 @@ export default function AdminDashboard() {
     if (saved) setEditingToken(null);
     setIsSaving(false);
   };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-slate-50">
+        <Navbar />
+        <main className="max-w-6xl mx-auto px-4 py-12 text-sm text-slate-600">
+          Checking administrator session...
+        </main>
+      </div>
+    );
+  }
 
   if (!isAdminLoggedIn) return null;
 
