@@ -67,7 +67,10 @@ try {
            AND t.called_at IS NOT NULL' . $serviceFilter
     );
     $averageStatement->execute($parameters);
-    $averageWait = (float) ($averageStatement->fetchColumn() ?: 5);
+    $averageValue = $averageStatement->fetchColumn();
+    $averageWait = $averageValue === false || $averageValue === null
+        ? 0.0
+        : (float) $averageValue;
 
     $formatPublicToken = static function (array $token): array {
         return [
@@ -86,7 +89,7 @@ try {
             'currently_serving' => $current === false ? null : $formatPublicToken($current),
             'upcoming_tokens' => array_map($formatPublicToken, $waiting),
             'waiting_visitors' => $waitingCount,
-            'average_wait_minutes' => max(1, (int) ceil($averageWait)),
+            'average_wait_minutes' => max(0, (int) ceil($averageWait)),
         ],
     ]);
 } catch (PDOException $exception) {

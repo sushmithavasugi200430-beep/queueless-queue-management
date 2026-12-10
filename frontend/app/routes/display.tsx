@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Navbar } from "../components/Navbar";
 import { useQueue } from "../context/QueueContext";
+import { formatTokenNumber } from "../utils/formatTokenNumber";
 
 export function meta() {
   return [{ title: "Public Queue Display | QueueFlow" }];
@@ -34,7 +35,7 @@ export default function PublicQueueDisplay() {
                 ? apiError
                 : isApiOnline
                   ? "Live updates every 15 seconds"
-                  : "Showing sample queue data while the API is unavailable."}
+                  : "Database queue data is unavailable until the backend connects."}
           </p>
         </div>
 
@@ -59,7 +60,7 @@ export default function PublicQueueDisplay() {
                       Service: {item.purpose}
                     </span>
                     <div className="text-5xl font-black text-white my-2">
-                      {item.tokenNumber}
+                      {formatTokenNumber(item.tokenNumber)}
                     </div>
                     <p className="text-slate-300 font-medium">{item.visitorName}</p>
                     <p className="text-xs text-slate-400 mt-1">{item.purpose}</p>
@@ -75,20 +76,26 @@ export default function PublicQueueDisplay() {
             </h2>
 
             <div className="space-y-3">
-              {waitingTokens.map((token) => (
-                <div
-                  key={token.id}
-                  className="flex items-center justify-between bg-slate-900/70 px-4 py-3 rounded-xl border border-slate-700/70"
-                >
-                  <div>
-                    <div className="font-bold text-lg text-white">{token.tokenNumber}</div>
-                    <div className="text-xs text-slate-400">{token.visitorName}</div>
+              {waitingTokens.length === 0 ? (
+                <p className="py-8 text-center text-slate-400">No tokens are waiting.</p>
+              ) : (
+                waitingTokens.map((token) => (
+                  <div
+                    key={token.id}
+                    className="flex items-center justify-between bg-slate-900/70 px-4 py-3 rounded-xl border border-slate-700/70"
+                  >
+                    <div>
+                      <div className="font-bold text-lg text-white">
+                        {formatTokenNumber(token.tokenNumber)}
+                      </div>
+                      <div className="text-xs text-slate-400">{token.visitorName}</div>
+                    </div>
+                    <span className="text-xs bg-slate-700 text-slate-200 px-2.5 py-1 rounded-lg">
+                      {token.purpose || "—"}
+                    </span>
                   </div>
-                  <span className="text-xs bg-slate-700 text-slate-200 px-2.5 py-1 rounded-lg">
-                    {token.purpose}
-                  </span>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </section>
         </div>

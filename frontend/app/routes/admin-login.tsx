@@ -10,8 +10,8 @@ export function meta() {
 export default function AdminLogin() {
   const { loginAdmin, isAdminLoggedIn, isLoading, apiError, isApiOnline, clearApiError } = useQueue();
   const navigate = useNavigate();
-  const [username, setUsername] = useState("admin");
-  const [password, setPassword] = useState("1234");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -47,7 +47,7 @@ export default function AdminLogin() {
           <p className={`mb-4 text-xs ${isApiOnline ? "text-emerald-700" : "text-amber-800"}`}>
             {isApiOnline
               ? "Signing in through the PHP API."
-              : apiError || "PHP API unavailable. Demo login is available offline (admin / 1234)."}
+              : apiError || "Backend unavailable. Connect to the server to sign in."}
           </p>
 
           <form onSubmit={handleLogin} className="space-y-4">

@@ -4,27 +4,60 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/db.php';
 
 require_method('GET');
-$identifierInput = $_GET['token_id']
-    ?? $_GET['id']
-    ?? $_GET['token_number']
-    ?? null;
-if (!is_string($identifierInput) && !is_int($identifierInput)) {
-    json_response([
-        'success' => false,
-        'message' => 'Provide a valid token_id or token_number.',
-    ], 422);
-}
-$identifier = trim((string) $identifierInput);
-
-if ($identifier === '') {
-    json_response([
-        'success' => false,
-        'message' => 'Provide token_id or token_number.',
-    ], 422);
-}
 
 try {
-    $token = find_queue_token($pdo, $identifier);
+    if (isset($_GET['phone'])) {
+        if (!is_string($_GET['phone'])) {
+            json_response([
+                'success' => false,
+                'message' => 'Phone number must be a string.',
+            ], 422);
+        }
+
+        $phoneDigits = preg_replace('/\D+/', '', trim($_GET['phone']));
+        if ($phoneDigits === null || strlen($phoneDigits) < 10 || strlen($phoneDigits) > 15) {
+            json_response([
+                'success' => false,
+                'message' => 'Enter a phone number containing 10 to 15 digits.',
+            ], 422);
+        }
+
+        $normalizedMobile = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(t.mobile, '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '')";
+        $mobileCondition = strlen($phoneDigits) === 10
+            ? "RIGHT({$normalizedMobile}, 10) = :phone"
+            : "{$normalizedMobile} = :phone";
+        $statement = $pdo->prepare(
+            "SELECT t.*, s.service_name
+             FROM queue_tokens t
+             JOIN services s ON s.id = t.service_id
+             WHERE {$mobileCondition}
+             ORDER BY t.queue_date DESC, t.id DESC
+             LIMIT 1"
+        );
+        $statement->execute(['phone' => $phoneDigits]);
+        $token = $statement->fetch();
+        $token = $token === false ? null : $token;
+    } else {
+        $identifierInput = $_GET['token_id']
+            ?? $_GET['id']
+            ?? $_GET['token_number']
+            ?? null;
+        if (!is_string($identifierInput) && !is_int($identifierInput)) {
+            json_response([
+                'success' => false,
+                'message' => 'Provide a valid token number, phone number, or token ID.',
+            ], 422);
+        }
+        $identifier = trim((string) $identifierInput);
+        if ($identifier === '') {
+            json_response([
+                'success' => false,
+                'message' => 'Provide a token number, phone number, or token ID.',
+            ], 422);
+        }
+        $token = find_queue_token($pdo, $identifier);
+    }
+
     if ($token === null) {
         json_response([
             'success' => false,
@@ -61,8 +94,11 @@ try {
             'service_id' => $token['service_id'],
             'queue_date' => $token['queue_date'],
         ]);
-        $average = (float) ($averageStatement->fetchColumn() ?: 5);
-        $estimatedWait = max(1, (int) ceil($position * $average));
+        $averageValue = $averageStatement->fetchColumn();
+        $average = $averageValue === false || $averageValue === null
+            ? 0.0
+            : (float) $averageValue;
+        $estimatedWait = max(0, (int) ceil($position * $average));
     } elseif ($token['status'] === 'serving') {
         $position = 0;
         $estimatedWait = 0;
@@ -75,6 +111,7 @@ try {
             'token_number' => format_token_number($token),
             'sequence_number' => (int) $token['token_number'],
             'visitor_name' => $token['visitor_name'],
+            'mobile' => $token['mobile'],
             'service_id' => (int) $token['service_id'],
             'service' => $token['service_name'],
             'status' => $token['status'],

@@ -172,21 +172,33 @@ function request_data(): array
     return $data;
 }
 
-function start_admin_session(): void
+function start_admin_session(bool $rememberMe = false): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
     }
 
+    $rememberLifetime = 60 * 60 * 24 * 30;
     ini_set('session.use_strict_mode', '1');
+    ini_set('session.gc_maxlifetime', (string) $rememberLifetime);
     session_set_cookie_params([
-        'lifetime' => 0,
+        'lifetime' => $rememberMe ? $rememberLifetime : 0,
         'path' => '/',
         'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
     session_start();
+
+    if (!$rememberMe && !empty($_SESSION['admin_remember_me'])) {
+        setcookie(session_name(), session_id(), [
+            'expires' => time() + $rememberLifetime,
+            'path' => '/',
+            'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
 }
 
 function require_admin(): void

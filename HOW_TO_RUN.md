@@ -61,6 +61,7 @@ Queueless is a full-stack queue management system consisting of:
    USE queueless_db;
    UPDATE admin_users SET password_hash = '<generated-hash>' WHERE username = 'admin';
    ```
+   The Home Page's **Admin Sign In** authenticates accounts in `admin_users`. If using an email address, store it in the `username` column. Password recovery is manual; use the database password-reset steps above. There is no public account-creation form.
 
 ---
 
@@ -124,7 +125,7 @@ Once **MySQL**, **PHP (`:8000`)**, and **Frontend (`:5173`)** are all running:
 
 | Page | URL | Purpose |
 | --- | --- | --- |
-| Visitor Registration | `http://localhost:5173/` | Click **Test backend connection** (should turn green), register a visitor to generate a token, refresh status, look up a token, or cancel a waiting token. |
+| Visitor Home | `http://localhost:5173/` | Register a visitor, switch to **Check status** to look up a token or phone number, or open **Admin Sign In**. Only the active view is shown; token results use live database data and refresh automatically. |
 | Public Queue Display | `http://localhost:5173/display` | Live board showing currently serving and waiting tokens (auto-refreshes every 15 seconds). |
 | Admin Login | `http://localhost:5173/admin/login` | Sign in against `admin_users` in MySQL (`POST /backend/api/admin_auth.php`). |
 | Admin Dashboard | `http://localhost:5173/admin/dashboard` | View dashboard stats, inspect all tokens, call next token, mark tokens completed/skipped, and edit skipped token details. |

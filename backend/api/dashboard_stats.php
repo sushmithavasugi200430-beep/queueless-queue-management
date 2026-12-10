@@ -22,7 +22,7 @@ try {
     );
     $stats = $statement->fetch();
     $averageWait = $stats['average_wait_minutes'] === null
-        ? 5
+        ? 0
         : (float) $stats['average_wait_minutes'];
 
     json_response([
@@ -31,7 +31,7 @@ try {
             'total_tokens' => (int) $stats['total_tokens'],
             'waiting_visitors' => (int) $stats['waiting_visitors'],
             'completed_tokens' => (int) $stats['completed_tokens'],
-            'average_wait_minutes' => max(1, (int) ceil($averageWait)),
+            'average_wait_minutes' => max(0, (int) ceil($averageWait)),
         ],
     ]);
 } catch (PDOException $exception) {

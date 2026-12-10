@@ -6,13 +6,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { INITIAL_TOKENS } from "../data/mockQueue";
 import type { QueueToken, TokenStatus } from "../types/queue";
 
 interface RegisterVisitorInput {
   visitorName: string;
   phone: string;
-  purpose: string;
+  serviceId: number;
 }
 
 interface DashboardStats {
@@ -22,36 +21,39 @@ interface DashboardStats {
   averageWaitMinutes: number;
 }
 
-interface ConnectionCheckResult {
-  connected: boolean;
-  message: string;
-}
-
 interface QueueStatusSummary {
   waitingCount: number;
   estimatedWaitMinutes: number;
 }
 
+interface ServiceOption {
+  id: number;
+  name: string;
+}
+
 interface QueueContextValue {
   tokens: QueueToken[];
+  services: ServiceOption[];
   isAdminLoggedIn: boolean;
   isLoading: boolean;
   isApiOnline: boolean;
   apiError: string | null;
   dashboardStats: DashboardStats | null;
   queueStatus: QueueStatusSummary;
-  checkBackendConnection: () => Promise<ConnectionCheckResult>;
   checkTokenStatus: (identifier: string) => Promise<QueueToken>;
   cancelWaitingToken: (id: string, mobile: string) => Promise<QueueToken>;
   clearApiError: () => void;
   refreshPublicQueue: () => Promise<void>;
+  refreshAdminQueue: () => Promise<void>;
+  loadServices: () => Promise<void>;
   loadAdminData: () => Promise<void>;
   registerVisitor: (input: RegisterVisitorInput) => Promise<QueueToken>;
   callNextToken: () => Promise<boolean>;
   updateTokenStatus: (id: string, status: TokenStatus) => Promise<boolean>;
   updateTokenDetails: (id: string, updates: Partial<QueueToken>) => Promise<boolean>;
-  loginAdmin: (username: string, password: string) => Promise<boolean>;
-  logoutAdmin: () => Promise<void>;
+  loginAdmin: (username: string, password: string, rememberMe?: boolean) => Promise<boolean>;
+  registerAdmin: (username: string, password: string) => Promise<boolean>;
+  logoutAdmin: () => Promise<boolean>;
 }
 
 interface ApiEnvelope<T> {
@@ -80,6 +82,12 @@ interface PublicDisplayData {
   waiting_tokens?: ApiToken[];
   waiting_visitors?: number;
   average_wait_minutes?: number;
+}
+
+interface AdminQueueData {
+  currently_serving: ApiToken | null;
+  waiting_tokens: ApiToken[];
+  waiting_visitors: number;
 }
 
 class QueueApiError extends Error {
@@ -149,7 +157,7 @@ function isConnectionError(error: unknown): error is QueueApiError {
 }
 
 function statusFromApi(status: string): TokenStatus {
-  if (status === "skipped") return "closed";
+  if (status === "skipped" || status === "closed") return "closed";
   if (
     status === "waiting"
     || status === "serving"
@@ -158,7 +166,7 @@ function statusFromApi(status: string): TokenStatus {
   ) {
     return status;
   }
-  return "closed";
+  throw new Error(`Unsupported token status returned by the PHP API: ${status}`);
 }
 
 function tokenFromApi(token: ApiToken): QueueToken {
@@ -179,40 +187,17 @@ function tokenFromApi(token: ApiToken): QueueToken {
   };
 }
 
-function localTokenFromInput(
-  input: RegisterVisitorInput,
-  tokens: QueueToken[],
-): QueueToken {
-  const nextNumber =
-    tokens.reduce((highest, token) => {
-      const numeric = Number(token.tokenNumber.replace(/\D/g, ""));
-      return Number.isFinite(numeric) ? Math.max(highest, numeric) : highest;
-    }, 100) + 1;
-  return {
-    id: `offline-${Date.now()}`,
-    tokenNumber: `T-${nextNumber}`,
-    visitorName: input.visitorName,
-    phone: input.phone,
-    purpose: input.purpose,
-    counterName: "",
-    status: "waiting",
-    createdAt: new Date().toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
-  };
-}
-
 export function QueueProvider({ children }: { children: ReactNode }) {
-  const [tokens, setTokens] = useState<QueueToken[]>(INITIAL_TOKENS);
+  const [tokens, setTokens] = useState<QueueToken[]>([]);
+  const [services, setServices] = useState<ServiceOption[]>([]);
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isApiOnline, setIsApiOnline] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [dashboardStats, setDashboardStats] = useState<DashboardStats | null>(null);
   const [queueStatus, setQueueStatus] = useState<QueueStatusSummary>({
-    waitingCount: INITIAL_TOKENS.filter((token) => token.status === "waiting").length,
-    estimatedWaitMinutes: 5,
+    waitingCount: 0,
+    estimatedWaitMinutes: 0,
   });
 
   const connected = () => {
@@ -227,86 +212,6 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     return message;
   };
 
-  const checkBackendConnection = async (): Promise<ConnectionCheckResult> => {
-    let endpointUrl: URL;
-    try {
-      endpointUrl = new URL(`${API_BASE_URL}/public_display.php`, window.location.origin);
-      if (endpointUrl.protocol !== "http:" && endpointUrl.protocol !== "https:") {
-        throw new Error("URL must use HTTP or HTTPS.");
-      }
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : "Invalid URL.";
-      const message = `Invalid backend URL "${API_BASE_URL}": ${reason}`;
-      setIsApiOnline(false);
-      setApiError(message);
-      console.error("[QueueFlow API check] " + message, error);
-      return { connected: false, message };
-    }
-
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 8000);
-    let response: Response;
-    try {
-      response = await fetch(endpointUrl.toString(), {
-        method: "GET",
-        credentials: "include",
-        headers: { Accept: "application/json" },
-        signal: controller.signal,
-      });
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : "Fetch request failed.";
-      const message = controller.signal.aborted
-        ? `Connection check timed out after 8 seconds: ${endpointUrl.toString()}. Check that the PHP server is running.`
-        : `Network/CORS error for ${endpointUrl.toString()}: ${detail}. The browser cannot distinguish a CORS block from an unreachable server; check DevTools Console and ensure the backend allows this frontend origin.`;
-      setIsApiOnline(false);
-      setApiError(message);
-      console.error("[QueueFlow API check] " + message, error);
-      return { connected: false, message };
-    } finally {
-      window.clearTimeout(timeoutId);
-    }
-
-    if (response.status === 404) {
-      const message = `Endpoint not found (HTTP 404): ${endpointUrl.toString()}. Check that VITE_API_BASE_URL points to the backend/api folder and public_display.php exists.`;
-      setIsApiOnline(false);
-      setApiError(message);
-      console.error("[QueueFlow API check] " + message);
-      return { connected: false, message };
-    }
-
-    let payload: { success?: boolean; message?: string; data?: unknown };
-    try {
-      payload = (await response.json()) as typeof payload;
-    } catch (error) {
-      const message = `Non-JSON response (HTTP ${response.status}) from ${endpointUrl.toString()}. Expected the PHP API to return JSON; check the URL and PHP/server error output.`;
-      setIsApiOnline(false);
-      setApiError(message);
-      console.error("[QueueFlow API check] " + message, error);
-      return { connected: false, message };
-    }
-
-    if (!response.ok) {
-      const message = `Backend returned HTTP ${response.status} ${response.statusText} at ${endpointUrl.toString()}: ${payload.message || "request failed"}`;
-      setIsApiOnline(false);
-      setApiError(message);
-      console.error("[QueueFlow API check] " + message);
-      return { connected: false, message };
-    }
-    if (payload.success !== true || typeof payload.data !== "object" || payload.data === null) {
-      const message = `Backend responded at ${endpointUrl.toString()}, but its JSON was not a successful public_display.php response${payload.message ? `: ${payload.message}` : "."}`;
-      setIsApiOnline(false);
-      setApiError(message);
-      console.error("[QueueFlow API check] " + message, payload);
-      return { connected: false, message };
-    }
-
-    const message = `Connected — ${endpointUrl.toString()} responded with HTTP ${response.status} and valid JSON.`;
-    setIsApiOnline(true);
-    setApiError(null);
-    console.info("[QueueFlow API check] " + message);
-    return { connected: true, message };
-  };
-
   const refreshPublicQueue = useCallback(async () => {
     try {
       const response = await requestApi<PublicDisplayData>("public_display.php");
@@ -318,11 +223,50 @@ export function QueueProvider({ children }: { children: ReactNode }) {
       setTokens(activeTokens);
       setQueueStatus({
         waitingCount: data.waiting_visitors ?? activeTokens.filter((token) => token.status === "waiting").length,
-        estimatedWaitMinutes: data.average_wait_minutes ?? 5,
+        estimatedWaitMinutes: data.average_wait_minutes ?? 0,
       });
       connected();
     } catch (error) {
       reportError(error, "Unable to load public queue data.");
+    }
+  }, []);
+
+  const refreshAdminQueue = useCallback(async () => {
+    try {
+      const response = await requestApi<AdminQueueData>("queue_control.php");
+      const activeTokens = [
+        ...(response.data.currently_serving
+          ? [response.data.currently_serving]
+          : []),
+        ...response.data.waiting_tokens,
+      ].map(tokenFromApi);
+      setTokens(activeTokens);
+      setQueueStatus((current) => ({
+        ...current,
+        waitingCount: response.data.waiting_visitors,
+      }));
+      connected();
+    } catch (error) {
+      reportError(error, "Unable to load the administrator queue.");
+      if (error instanceof QueueApiError && error.status === 401) {
+        setIsAdminLoggedIn(false);
+      }
+    }
+  }, []);
+
+  const loadServices = useCallback(async () => {
+    try {
+      const response = await requestApi<Array<{ id: number; service_name: string }>>(
+        "services.php",
+      );
+      setServices(
+        response.data.map((service) => ({
+          id: service.id,
+          name: service.service_name,
+        })),
+      );
+    } catch (error) {
+      reportError(error, "Unable to load services.");
     }
   }, []);
 
@@ -360,7 +304,7 @@ export function QueueProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
     const initialize = async () => {
-      await Promise.all([refreshPublicQueue(), (async () => {
+      await Promise.all([refreshPublicQueue(), loadServices(), (async () => {
         try {
           const response = await requestApi<{ authenticated: boolean }>("admin_auth.php");
           if (active) {
@@ -377,14 +321,14 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [refreshPublicQueue]);
+  }, [loadServices, refreshPublicQueue]);
 
   const registerVisitor = async (input: RegisterVisitorInput) => {
     try {
       const response = await requestApi<ApiToken>("register_visitor.php", "POST", {
         visitor_name: input.visitorName,
         mobile: input.phone,
-        service: input.purpose,
+        service_id: input.serviceId,
       });
       const token = tokenFromApi(response.data);
       setTokens((current) => [...current.filter((item) => item.id !== token.id), token]);
@@ -418,18 +362,8 @@ export function QueueProvider({ children }: { children: ReactNode }) {
         return token;
       }
     } catch (error) {
-      if (!isConnectionError(error)) {
-        reportError(error, "Unable to register visitor.");
-        throw error;
-      }
-      const token = localTokenFromInput(input, tokens);
-      setTokens((current) => [...current, token]);
-      setQueueStatus((current) => ({
-        ...current,
-        waitingCount: current.waitingCount + 1,
-      }));
-      reportError(error, "PHP API is offline; created a local demo token instead.");
-      return token;
+      reportError(error, "Unable to register visitor.");
+      throw error;
     }
   };
 
@@ -439,7 +373,14 @@ export function QueueProvider({ children }: { children: ReactNode }) {
       throw new Error("Enter a token number or token ID.");
     }
 
-    const parameter = /^\d+$/.test(trimmedIdentifier) ? "token_id" : "token_number";
+    const digits = trimmedIdentifier.replace(/\D/g, "");
+    const isPhoneNumber =
+      /^[+()\d\s.-]+$/.test(trimmedIdentifier) && digits.length >= 10;
+    const parameter = isPhoneNumber
+      ? "phone"
+      : /^\d+$/.test(trimmedIdentifier)
+        ? "token_id"
+        : "token_number";
     try {
       const response = await requestApi<ApiToken>(
         `get_token_status.php?${parameter}=${encodeURIComponent(trimmedIdentifier)}`,
@@ -459,21 +400,6 @@ export function QueueProvider({ children }: { children: ReactNode }) {
 
   const cancelWaitingToken = async (id: string, mobile: string) => {
     const token = tokens.find((item) => item.id === id);
-    if (id.startsWith("offline-")) {
-      if (!token || token.status !== "waiting") {
-        throw new Error("Only a waiting token can be cancelled.");
-      }
-      const cancelledToken = { ...token, status: "cancelled" as const };
-      setTokens((current) =>
-        current.map((item) => (item.id === id ? cancelledToken : item)),
-      );
-      setQueueStatus((current) => ({
-        ...current,
-        waitingCount: Math.max(0, current.waitingCount - 1),
-      }));
-      return cancelledToken;
-    }
-
     try {
       const response = await requestApi<ApiToken>("cancel_token.php", "POST", {
         token_id: id,
@@ -501,15 +427,6 @@ export function QueueProvider({ children }: { children: ReactNode }) {
   };
 
   const callNextToken = async () => {
-    if (!isApiOnline) {
-      const next = tokens.find((token) => token.status === "waiting");
-      if (!next) return false;
-      setTokens((current) =>
-        current.map((token) => (token.id === next.id ? { ...token, status: "serving" } : token)),
-      );
-      setApiError("PHP API is offline; queue control is using local demo data.");
-      return true;
-    }
     try {
       await requestApi<ApiToken>("queue_control.php", "POST", { action: "call_next" });
       await loadAdminData();
@@ -532,13 +449,6 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     }
     const action = status === "completed" ? "complete" : "skip";
 
-    if (!isApiOnline) {
-      setTokens((current) =>
-        current.map((item) => (item.id === id ? { ...item, status } : item)),
-      );
-      setApiError("PHP API is offline; token status was changed in local demo data only.");
-      return true;
-    }
     try {
       await requestApi<ApiToken>("queue_control.php", "PATCH", {
         action,
@@ -556,22 +466,6 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     const token = tokens.find((item) => item.id === id);
     if (!token) return false;
 
-    if (!isApiOnline) {
-      setTokens((current) =>
-        current.map((item) =>
-          item.id === id
-            ? {
-                ...item,
-                ...updates,
-                id: item.id,
-                status: item.status,
-              }
-            : item,
-        ),
-      );
-      setApiError("PHP API is offline; edits are only in local demo data.");
-      return true;
-    }
     try {
       const response = await requestApi<ApiToken>("edit_closed_token.php", "PATCH", {
         token_id: id,
@@ -591,10 +485,32 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const loginAdmin = async (username: string, password: string) => {
+  const loginAdmin = async (
+    username: string,
+    password: string,
+    rememberMe = false,
+  ) => {
     try {
       await requestApi<{ admin: { username: string } }>("admin_auth.php", "POST", {
         action: "login",
+        username,
+        password,
+        remember_me: rememberMe,
+      });
+      setIsAdminLoggedIn(true);
+      connected();
+      return true;
+    } catch (error) {
+      reportError(error, "Unable to sign in.");
+      setIsAdminLoggedIn(false);
+      return false;
+    }
+  };
+
+  const registerAdmin = async (username: string, password: string) => {
+    try {
+      await requestApi<{ admin: { username: string } }>("admin_auth.php", "POST", {
+        action: "register",
         username,
         password,
       });
@@ -602,25 +518,20 @@ export function QueueProvider({ children }: { children: ReactNode }) {
       connected();
       return true;
     } catch (error) {
-      reportError(error, "Unable to sign in.");
-      if (isConnectionError(error) && username.trim() === "admin" && password === "1234") {
-        setIsAdminLoggedIn(true);
-        setApiError("PHP API is offline; demo admin session is local only.");
-        return true;
-      }
-      setIsAdminLoggedIn(false);
+      reportError(error, "Unable to create account.");
       return false;
     }
   };
 
   const logoutAdmin = async () => {
-    setIsAdminLoggedIn(false);
-    if (!isApiOnline) return;
     try {
       await requestApi<unknown>("admin_auth.php", "POST", { action: "logout" });
+      setIsAdminLoggedIn(false);
       connected();
+      return true;
     } catch (error) {
-      reportError(error, "Local sign-out succeeded, but the server session could not be cleared.");
+      reportError(error, "Unable to sign out.");
+      return false;
     }
   };
 
@@ -630,23 +541,26 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     <QueueContext.Provider
       value={{
         tokens,
+        services,
         isAdminLoggedIn,
         isLoading,
         isApiOnline,
         apiError,
         dashboardStats,
         queueStatus,
-        checkBackendConnection,
         checkTokenStatus,
         cancelWaitingToken,
         clearApiError,
         refreshPublicQueue,
+        refreshAdminQueue,
+        loadServices,
         loadAdminData,
         registerVisitor,
         callNextToken,
         updateTokenStatus,
         updateTokenDetails,
         loginAdmin,
+        registerAdmin,
         logoutAdmin,
       }}
     >

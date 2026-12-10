@@ -3,10 +3,9 @@ import { useNavigate } from "react-router";
 import { Navbar } from "../components/Navbar";
 import { useQueue } from "../context/QueueContext";
 import type { QueueToken } from "../types/queue";
+import { formatTokenNumber } from "../utils/formatTokenNumber";
 
 type AdminTab = "dashboard" | "tokens" | "control" | "closed-edit";
-
-const services = ["Student Services", "Accounts", "Admissions", "General Enquiry"];
 
 export function meta() {
   return [{ title: "Admin Dashboard | QueueFlow" }];
@@ -15,6 +14,7 @@ export function meta() {
 export default function AdminDashboard() {
   const {
     tokens,
+    services,
     isAdminLoggedIn,
     isLoading,
     isApiOnline,
@@ -84,10 +84,12 @@ export default function AdminDashboard() {
   if (!isAdminLoggedIn) return null;
 
   const stats = {
-    totalTokens: dashboardStats?.totalTokens ?? tokens.length,
-    waiting: dashboardStats?.waitingVisitors ?? waitingTokens.length,
-    serving: servingTokens.length,
-    closedOrCompleted: completedTokens.length + closedTokens.length + cancelledTokens.length,
+    totalTokens: dashboardStats?.totalTokens ?? 0,
+    waiting: dashboardStats?.waitingVisitors ?? 0,
+    serving: dashboardStats ? servingTokens.length : 0,
+    closedOrCompleted: dashboardStats
+      ? completedTokens.length + closedTokens.length + cancelledTokens.length
+      : 0,
   };
 
   return (
@@ -101,14 +103,17 @@ export default function AdminDashboard() {
               Dashboard, Token Management, Queue Control &amp; Closed Edit
             </p>
             <p className={`mt-1 text-xs ${isApiOnline ? "text-emerald-700" : "text-amber-800"}`}>
-              {isApiOnline ? "Connected to the PHP queue API." : "Using local demo data because the PHP API is unavailable."}
+              {isApiOnline
+                ? "Connected to the PHP queue API."
+                : "Database data is unavailable until the backend connects."}
             </p>
           </div>
           <button
             type="button"
             onClick={() => {
-              void logoutAdmin();
-              navigate("/admin/login");
+              void logoutAdmin().then((loggedOut) => {
+                if (loggedOut) navigate("/admin/login");
+              });
             }}
             className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
           >
@@ -181,9 +186,17 @@ export default function AdminDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {tokens.map((token) => (
+                {tokens.length === 0 ? (
+                  <tr>
+                    <td className="py-6 px-4 text-center text-slate-500" colSpan={6}>
+                      No tokens found.
+                    </td>
+                  </tr>
+                ) : tokens.map((token) => (
                   <tr key={token.id}>
-                    <td className="py-3 px-4 font-bold text-indigo-700">{token.tokenNumber}</td>
+                    <td className="py-3 px-4 font-bold text-indigo-700">
+                      {formatTokenNumber(token.tokenNumber)}
+                    </td>
                     <td className="py-3 px-4">{token.visitorName}</td>
                     <td className="py-3 px-4">{token.phone || "—"}</td>
                     <td className="py-3 px-4">{token.purpose}</td>
@@ -228,7 +241,8 @@ export default function AdminDashboard() {
             {servingTokens.length > 0 && (
               <div className="mb-5 rounded-xl bg-emerald-50 p-4">
                 <p className="font-semibold text-emerald-900">
-                  Now serving: {servingTokens[0].tokenNumber} — {servingTokens[0].visitorName}
+                  Now serving: {formatTokenNumber(servingTokens[0].tokenNumber)} —{" "}
+                  {servingTokens[0].visitorName}
                 </p>
                 <div className="mt-3 flex gap-2">
                   <button
@@ -275,7 +289,7 @@ export default function AdminDashboard() {
                     >
                       <div>
                         <div className="font-bold text-slate-900">
-                          {token.tokenNumber} — {token.visitorName}
+                          {formatTokenNumber(token.tokenNumber)} — {token.visitorName}
                         </div>
                         <div className="text-xs text-slate-500">
                           Service: {token.purpose} | Mobile: {token.phone || "—"}
@@ -300,7 +314,7 @@ export default function AdminDashboard() {
                 className="bg-white rounded-2xl border border-indigo-200 p-6 max-w-xl space-y-4"
               >
                 <h3 className="font-bold text-slate-900">
-                  Edit Skipped Token: {editingToken.tokenNumber}
+                  Edit Skipped Token: {formatTokenNumber(editingToken.tokenNumber)}
                 </h3>
                 <label className="block text-sm font-medium text-slate-700">
                   Visitor name
@@ -329,7 +343,14 @@ export default function AdminDashboard() {
                     onChange={(event) => setEditService(event.target.value)}
                     className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2"
                   >
-                    {services.map((service) => <option key={service}>{service}</option>)}
+                    {editingToken?.purpose
+                      && !services.some((service) => service.name === editingToken.purpose)
+                      && <option value={editingToken.purpose}>{editingToken.purpose}</option>}
+                    {services.map((service) => (
+                      <option key={service.id} value={service.name}>
+                        {service.name}
+                      </option>
+                    ))}
                   </select>
                 </label>
                 <div className="flex gap-2">
