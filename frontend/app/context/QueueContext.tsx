@@ -19,11 +19,25 @@ interface DashboardStats {
   waitingVisitors: number;
   completedTokens: number;
   averageWaitMinutes: number;
+  tokensPerHour: number[];
+  currentlyServing: {
+    tokenNumber: string;
+    visitorName: string;
+  } | null;
+  recentActivity: {
+    id: string;
+    tokenNumber: string;
+    visitorName: string;
+    activity: string;
+    status: string;
+    occurredAt: string;
+  }[];
 }
 
 interface QueueStatusSummary {
-  waitingCount: number;
-  estimatedWaitMinutes: number;
+  waitingCount: number | null;
+  estimatedWaitMinutes: number | null;
+  servedToday: number | null;
 }
 
 interface ServiceOption {
@@ -81,7 +95,8 @@ interface PublicDisplayData {
   upcoming_tokens?: ApiToken[];
   waiting_tokens?: ApiToken[];
   waiting_visitors?: number;
-  average_wait_minutes?: number;
+  average_wait_minutes?: number | null;
+  served_today?: number;
 }
 
 interface AdminQueueData {
@@ -196,8 +211,9 @@ export function QueueProvider({ children }: { children: ReactNode }) {
   const [apiError, setApiError] = useState<string | null>(null);
   const [dashboardStats, setDashboardStats] = useState<DashboardStats | null>(null);
   const [queueStatus, setQueueStatus] = useState<QueueStatusSummary>({
-    waitingCount: 0,
-    estimatedWaitMinutes: 0,
+    waitingCount: null,
+    estimatedWaitMinutes: null,
+    servedToday: null,
   });
 
   const connected = () => {
@@ -223,7 +239,8 @@ export function QueueProvider({ children }: { children: ReactNode }) {
       setTokens(activeTokens);
       setQueueStatus({
         waitingCount: data.waiting_visitors ?? activeTokens.filter((token) => token.status === "waiting").length,
-        estimatedWaitMinutes: data.average_wait_minutes ?? 0,
+        estimatedWaitMinutes: data.average_wait_minutes ?? null,
+        servedToday: data.served_today ?? null,
       });
       connected();
     } catch (error) {
@@ -279,6 +296,19 @@ export function QueueProvider({ children }: { children: ReactNode }) {
           waiting_visitors: number;
           completed_tokens: number;
           average_wait_minutes: number;
+          tokens_per_hour: number[];
+          currently_serving: {
+            token_number: string;
+            visitor_name: string;
+          } | null;
+          recent_activity: {
+            id: string;
+            token_number: string;
+            visitor_name: string;
+            activity: string;
+            status: string;
+            occurred_at: string;
+          }[];
         }>("dashboard_stats.php"),
       ]);
       setTokens(tokenResponse.data.map(tokenFromApi));
@@ -287,10 +317,26 @@ export function QueueProvider({ children }: { children: ReactNode }) {
         waitingVisitors: statsResponse.data.waiting_visitors,
         completedTokens: statsResponse.data.completed_tokens,
         averageWaitMinutes: statsResponse.data.average_wait_minutes,
+        tokensPerHour: statsResponse.data.tokens_per_hour,
+        currentlyServing: statsResponse.data.currently_serving
+          ? {
+              tokenNumber: statsResponse.data.currently_serving.token_number,
+              visitorName: statsResponse.data.currently_serving.visitor_name,
+            }
+          : null,
+        recentActivity: statsResponse.data.recent_activity.map((activity) => ({
+          id: activity.id,
+          tokenNumber: activity.token_number,
+          visitorName: activity.visitor_name,
+          activity: activity.activity,
+          status: activity.status,
+          occurredAt: activity.occurred_at,
+        })),
       });
       setQueueStatus({
         waitingCount: statsResponse.data.waiting_visitors,
         estimatedWaitMinutes: statsResponse.data.average_wait_minutes,
+        servedToday: statsResponse.data.completed_tokens,
       });
       connected();
     } catch (error) {
@@ -334,7 +380,8 @@ export function QueueProvider({ children }: { children: ReactNode }) {
       setTokens((current) => [...current.filter((item) => item.id !== token.id), token]);
       setQueueStatus((current) => ({
         ...current,
-        waitingCount: current.waitingCount + 1,
+        waitingCount:
+          current.waitingCount === null ? null : current.waitingCount + 1,
       }));
       connected();
 
@@ -348,7 +395,10 @@ export function QueueProvider({ children }: { children: ReactNode }) {
           phone: token.phone,
         };
         setQueueStatus((current) => ({
-          waitingCount: Math.max(current.waitingCount, updatedToken.queuePosition ?? 0),
+          ...current,
+          waitingCount: updatedToken.queuePosition == null
+            ? current.waitingCount
+            : Math.max(current.waitingCount ?? 0, updatedToken.queuePosition),
           estimatedWaitMinutes:
             updatedToken.estimatedWaitMinutes ?? current.estimatedWaitMinutes,
         }));
@@ -415,7 +465,10 @@ export function QueueProvider({ children }: { children: ReactNode }) {
       ]);
       setQueueStatus((current) => ({
         ...current,
-        waitingCount: Math.max(0, current.waitingCount - 1),
+        waitingCount:
+          current.waitingCount === null
+            ? null
+            : Math.max(0, current.waitingCount - 1),
       }));
       connected();
       await refreshPublicQueue();

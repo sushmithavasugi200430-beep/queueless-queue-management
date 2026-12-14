@@ -4,14 +4,17 @@ import { Navbar } from "../components/Navbar";
 import { useQueue } from "../context/QueueContext";
 
 export function meta() {
-  return [{ title: "Admin Login | QueueLess" }];
+  return [{ title: "Admin Sign In | Queueless" }];
 }
 
 export default function AdminLogin() {
-  const { loginAdmin, isAdminLoggedIn, isLoading, apiError, isApiOnline, clearApiError } = useQueue();
+  const { loginAdmin, isAdminLoggedIn, isLoading, apiError, clearApiError } = useQueue();
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
+  const [showPasswordHelp, setShowPasswordHelp] = useState(false);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -27,7 +30,7 @@ export default function AdminLogin() {
     setError("");
     clearApiError();
     try {
-      const success = await loginAdmin(username, password);
+      const success = await loginAdmin(username, password, rememberMe);
       if (success) navigate("/admin/dashboard");
       else setError("Invalid username or password.");
     } finally {
@@ -36,49 +39,91 @@ export default function AdminLogin() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="admin-login-page">
       <Navbar />
-      <main className="max-w-md mx-auto px-4 py-14">
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
-          <h1 className="text-2xl font-bold text-slate-900">Admin Login</h1>
-          <p className="text-sm text-slate-500 mt-1 mb-6">
-            Sign in to access the queue management console
-          </p>
-          <p className={`mb-4 text-xs ${isApiOnline ? "text-emerald-700" : "text-amber-800"}`}>
-            {isApiOnline
-              ? "Signing in through the PHP API."
-              : apiError || "Backend unavailable. Connect to the server to sign in."}
-          </p>
+      <main className="admin-login-main">
+        <div className="admin-login-card">
+          <h1 className="admin-login-title">Admin Sign In</h1>
 
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label htmlFor="admin-username" className="block text-sm font-medium text-slate-700 mb-1">
-                Username
-              </label>
+          <form onSubmit={handleLogin} className="admin-login-form">
+            <div className="admin-login-field">
+              <label htmlFor="admin-username">Email or Username</label>
               <input
                 id="admin-username"
                 type="text"
+                autoComplete="username"
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                placeholder="admin@queueless.com"
+                required
               />
             </div>
 
-            <div>
-              <label htmlFor="admin-password" className="block text-sm font-medium text-slate-700 mb-1">
-                Password
-              </label>
-              <input
-                id="admin-password"
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
+            <div className="admin-login-field">
+              <label htmlFor="admin-password">Password</label>
+              <div className="admin-login-password-wrap">
+                <input
+                  id="admin-password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="••••••••••"
+                  required
+                />
+                <button
+                  type="button"
+                  className="admin-login-show"
+                  aria-controls="admin-password"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  onClick={() => setShowPassword((visible) => !visible)}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    {showPassword ? (
+                      <>
+                        <path d="M3 3l18 18" />
+                        <path d="M10.6 10.6a2 2 0 002.8 2.8" />
+                        <path d="M9.9 5.2A10.7 10.7 0 0112 5c5.5 0 9 7 9 7a15.7 15.7 0 01-3.1 3.8M6.2 6.2C3.9 7.7 3 12 3 12s3.5 7 9 7a10.7 10.7 0 004.1-.8" />
+                      </>
+                    ) : (
+                      <>
+                        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </>
+                    )}
+                  </svg>
+                </button>
+              </div>
             </div>
+
+            <div className="admin-login-options">
+              <label className="admin-login-remember" htmlFor="admin-remember">
+                <input
+                  id="admin-remember"
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(event) => setRememberMe(event.target.checked)}
+                />
+                <span>Remember me</span>
+              </label>
+              <button
+                type="button"
+                className="admin-login-forgot"
+                aria-expanded={showPasswordHelp}
+                onClick={() => setShowPasswordHelp((visible) => !visible)}
+              >
+                Forgot password?
+              </button>
+            </div>
+
+            {showPasswordHelp && (
+              <p className="admin-login-help" role="note">
+                Password resets are managed by your system administrator.
+              </p>
+            )}
 
             {(error || apiError) && (
-              <p role="alert" className="text-sm text-rose-600 font-medium">
+              <p role="alert" className="admin-login-error">
                 {error || apiError}
               </p>
             )}
@@ -86,13 +131,16 @@ export default function AdminLogin() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-semibold py-3 rounded-xl transition cursor-pointer"
+              className="admin-login-submit"
             >
-              {isSubmitting ? "Signing in..." : "Sign In"}
+              {isSubmitting ? "Signing in..." : "Login"}
             </button>
           </form>
         </div>
       </main>
+      <footer className="admin-login-footer">
+        Authorised staff only &middot; Queueless v1.0
+      </footer>
     </div>
   );
 }

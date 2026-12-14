@@ -128,6 +128,11 @@ export default function Home() {
 
   const handleRegister = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (phone.length !== 10) {
+      setFormError("Enter a 10-digit mobile number.");
+      return;
+    }
+
     const service = services[0];
     if (!service) {
       setFormError(apiError || "No active service is available for registration.");
@@ -489,13 +494,14 @@ export default function Home() {
                         <span className="mobile-field">
                           <span className="mobile-country-code">+91</span>
                           <input
-                            type="tel"
-                            inputMode="tel"
+                            type="text"
+                            inputMode="numeric"
                             autoComplete="tel-national"
                             required
+                            maxLength={10}
                             value={phone}
                             onChange={(event) => {
-                              setPhone(event.target.value);
+                              setPhone(event.target.value.replace(/\D/g, "").slice(0, 10));
                               setFormError("");
                             }}
                             placeholder="98765 43210"

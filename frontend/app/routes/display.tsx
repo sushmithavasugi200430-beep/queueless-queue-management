@@ -1,14 +1,23 @@
 import { useEffect } from "react";
-import { Navbar } from "../components/Navbar";
 import { useQueue } from "../context/QueueContext";
-import { formatTokenNumber } from "../utils/formatTokenNumber";
 
 export function meta() {
-  return [{ title: "Public Queue Display | QueueFlow" }];
+  return [{ title: "Public Queue Display | Queueless" }];
+}
+
+function displayTokenNumber(tokenNumber: string): string {
+  const sequenceNumber = tokenNumber.slice(tokenNumber.lastIndexOf("-") + 1);
+  return sequenceNumber || tokenNumber;
 }
 
 export default function PublicQueueDisplay() {
-  const { tokens, isLoading, isApiOnline, apiError, refreshPublicQueue } = useQueue();
+  const {
+    tokens,
+    queueStatus,
+    isApiOnline,
+    apiError,
+    refreshPublicQueue,
+  } = useQueue();
 
   useEffect(() => {
     void refreshPublicQueue();
@@ -18,88 +27,78 @@ export default function PublicQueueDisplay() {
     return () => window.clearInterval(intervalId);
   }, [refreshPublicQueue]);
 
-  const servingTokens = tokens.filter((token) => token.status === "serving");
-  const waitingTokens = tokens.filter((token) => token.status === "waiting");
+  const hasLiveData = isApiOnline && !apiError;
+  const liveTokens = hasLiveData ? tokens : [];
+  const servingToken = liveTokens.find((token) => token.status === "serving");
+  const waitingTokens = liveTokens
+    .filter((token) => token.status === "waiting")
+    .slice(0, 5);
+  const waitingCount = hasLiveData ? queueStatus.waitingCount : null;
+  const averageWaitMinutes = hasLiveData ? queueStatus.estimatedWaitMinutes : null;
+  const servedToday = hasLiveData ? queueStatus.servedToday : null;
+
+  const metrics = [
+    { label: "WAITING", value: waitingCount === null ? "" : String(waitingCount) },
+    {
+      label: "AVG. WAITING TIME",
+      value: averageWaitMinutes === null ? "" : `${averageWaitMinutes} min`,
+    },
+    { label: "SERVED TODAY", value: servedToday === null ? "" : String(servedToday) },
+  ];
 
   return (
-    <div className="min-h-screen bg-slate-900 text-white">
-      <Navbar />
-      <main className="max-w-6xl mx-auto px-4 py-8">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold">Public Queue Display</h1>
-          <p className="text-slate-400 text-sm mt-1">Live queue status screen</p>
-          <p className={`text-xs mt-2 ${isApiOnline ? "text-emerald-300" : "text-amber-300"}`}>
-            {isLoading
-              ? "Connecting to live queue..."
-              : apiError
-                ? apiError
-                : isApiOnline
-                  ? "Live updates every 15 seconds"
-                  : "Database queue data is unavailable until the backend connects."}
-          </p>
-        </div>
+    <main className="public-display">
+      <header className="display-header">
+        <strong>Queueless</strong>
+        <h1>Public Queue Display</h1>
+      </header>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <section className="lg:col-span-2 bg-slate-800 border border-slate-700 rounded-2xl p-6">
-            <h2 className="text-lg font-semibold text-emerald-400 uppercase tracking-wide mb-4">
-              Now Serving
-            </h2>
+      <div className="display-main">
+        <section
+          className="serving-card"
+          aria-label={servingToken ? "Now serving" : "No token serving"}
+        >
+          <h2>{servingToken ? "NOW SERVING" : "NO SERVING"}</h2>
+          {servingToken ? (
+            <>
+              <strong className="serving-number">
+                {displayTokenNumber(servingToken.tokenNumber)}
+              </strong>
+              <div className="serving-divider" />
+              <p className="serving-detail">Please proceed to Counter 1</p>
+            </>
+          ) : (
+            <p className="display-empty-state">No token is currently viewing</p>
+          )}
+        </section>
 
-            {servingTokens.length === 0 ? (
-              <div className="text-slate-400 py-12 text-center">
-                No token currently being served
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {servingTokens.map((item) => (
-                  <div
-                    key={item.id}
-                    className="bg-slate-900/80 border border-emerald-500/40 rounded-2xl p-6"
-                  >
-                    <span className="text-xs font-semibold uppercase text-emerald-400">
-                      Service: {item.purpose}
-                    </span>
-                    <div className="text-5xl font-black text-white my-2">
-                      {formatTokenNumber(item.tokenNumber)}
-                    </div>
-                    <p className="text-slate-300 font-medium">{item.visitorName}</p>
-                    <p className="text-xs text-slate-400 mt-1">{item.purpose}</p>
+        <section className="next-card" aria-labelledby="next-queue-title">
+          <h2 id="next-queue-title">NEXT IN QUEUE</h2>
+          {waitingTokens.length > 0 ? (
+            <ol className="next-queue-list">
+              {waitingTokens.map((token, index) => (
+                <li key={token.id}>
+                  <span>{index + 1}</span>
+                  <div className="next-queue-person">
+                    <strong>{displayTokenNumber(token.tokenNumber)}</strong>
                   </div>
-                ))}
-              </div>
-            )}
-          </section>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="display-empty-state">No upcoming tokens</p>
+          )}
+        </section>
+      </div>
 
-          <section className="bg-slate-800 border border-slate-700 rounded-2xl p-6">
-            <h2 className="text-lg font-semibold text-amber-400 uppercase tracking-wide mb-4">
-              Waiting Queue ({waitingTokens.length})
-            </h2>
-
-            <div className="space-y-3">
-              {waitingTokens.length === 0 ? (
-                <p className="py-8 text-center text-slate-400">No tokens are waiting.</p>
-              ) : (
-                waitingTokens.map((token) => (
-                  <div
-                    key={token.id}
-                    className="flex items-center justify-between bg-slate-900/70 px-4 py-3 rounded-xl border border-slate-700/70"
-                  >
-                    <div>
-                      <div className="font-bold text-lg text-white">
-                        {formatTokenNumber(token.tokenNumber)}
-                      </div>
-                      <div className="text-xs text-slate-400">{token.visitorName}</div>
-                    </div>
-                    <span className="text-xs bg-slate-700 text-slate-200 px-2.5 py-1 rounded-lg">
-                      {token.purpose || "—"}
-                    </span>
-                  </div>
-                ))
-              )}
-            </div>
-          </section>
-        </div>
-      </main>
-    </div>
+      <section className="display-metrics" aria-label="Queue metrics">
+        {metrics.map(({ label, value }) => (
+          <div className="metric-card" key={label}>
+            <span>{label}</span>
+            <strong>{value}</strong>
+          </div>
+        ))}
+      </section>
+    </main>
   );
 }

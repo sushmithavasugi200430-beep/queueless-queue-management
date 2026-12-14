@@ -52,13 +52,16 @@ try {
     $waiting = $waitingStatement->fetchAll();
 
     $countStatement = $pdo->prepare(
-        "SELECT COUNT(*)
+        "SELECT
+            COALESCE(SUM(t.status = 'waiting'), 0) AS waiting_count,
+            COALESCE(SUM(t.status = 'completed'), 0) AS served_today
          FROM queue_tokens t
-         WHERE t.queue_date = CURRENT_DATE()
-           AND t.status = 'waiting'{$serviceFilter}"
+         WHERE t.queue_date = CURRENT_DATE(){$serviceFilter}"
     );
     $countStatement->execute($parameters);
-    $waitingCount = (int) $countStatement->fetchColumn();
+    $countSummary = $countStatement->fetch();
+    $waitingCount = (int) $countSummary['waiting_count'];
+    $servedToday = (int) $countSummary['served_today'];
 
     $averageStatement = $pdo->prepare(
         'SELECT AVG(TIMESTAMPDIFF(SECOND, t.created_at, t.called_at)) / 60
@@ -69,8 +72,8 @@ try {
     $averageStatement->execute($parameters);
     $averageValue = $averageStatement->fetchColumn();
     $averageWait = $averageValue === false || $averageValue === null
-        ? 0.0
-        : (float) $averageValue;
+        ? null
+        : max(0, (int) ceil((float) $averageValue));
 
     $formatPublicToken = static function (array $token): array {
         return [
@@ -89,7 +92,8 @@ try {
             'currently_serving' => $current === false ? null : $formatPublicToken($current),
             'upcoming_tokens' => array_map($formatPublicToken, $waiting),
             'waiting_visitors' => $waitingCount,
-            'average_wait_minutes' => max(0, (int) ceil($averageWait)),
+            'average_wait_minutes' => $averageWait,
+            'served_today' => $servedToday,
         ],
     ]);
 } catch (PDOException $exception) {
