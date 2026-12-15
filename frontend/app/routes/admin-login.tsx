@@ -26,12 +26,18 @@ export default function AdminLogin() {
 
   const handleLogin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const normalizedUsername = username.trim();
+    if (!normalizedUsername) {
+      setError("Enter your email or username.");
+      return;
+    }
+
     setIsSubmitting(true);
     setError("");
     clearApiError();
     try {
-      const success = await loginAdmin(username, password, rememberMe);
-      if (success) navigate("/admin/dashboard");
+      const success = await loginAdmin(normalizedUsername, password, rememberMe);
+      if (success) navigate("/admin/dashboard", { replace: true });
       else setError("Invalid username or password.");
     } finally {
       setIsSubmitting(false);
@@ -92,6 +98,7 @@ export default function AdminLogin() {
                       </>
                     )}
                   </svg>
+                  <span>{showPassword ? "Hide" : "Show"}</span>
                 </button>
               </div>
             </div>

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useQueue } from "../context/QueueContext";
 
 export function meta() {
@@ -12,12 +12,12 @@ function displayTokenNumber(tokenNumber: string): string {
 
 export default function PublicQueueDisplay() {
   const {
-    tokens,
-    queueStatus,
-    isApiOnline,
+    publicApiStatus,
+    publicQueueSnapshot,
     apiError,
     refreshPublicQueue,
   } = useQueue();
+  const [currentTime, setCurrentTime] = useState<Date | null>(null);
 
   useEffect(() => {
     void refreshPublicQueue();
@@ -27,48 +27,73 @@ export default function PublicQueueDisplay() {
     return () => window.clearInterval(intervalId);
   }, [refreshPublicQueue]);
 
-  const hasLiveData = isApiOnline && !apiError;
-  const liveTokens = hasLiveData ? tokens : [];
-  const servingToken = liveTokens.find((token) => token.status === "serving");
-  const waitingTokens = liveTokens
-    .filter((token) => token.status === "waiting")
-    .slice(0, 5);
-  const waitingCount = hasLiveData ? queueStatus.waitingCount : null;
-  const averageWaitMinutes = hasLiveData ? queueStatus.estimatedWaitMinutes : null;
-  const servedToday = hasLiveData ? queueStatus.servedToday : null;
+  useEffect(() => {
+    setCurrentTime(new Date());
+    const intervalId = window.setInterval(() => setCurrentTime(new Date()), 1000);
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  const hasLiveData = publicApiStatus === "connected" && publicQueueSnapshot !== null;
+  const servingToken = hasLiveData ? publicQueueSnapshot.currentlyServing : null;
+  const waitingTokens = hasLiveData
+    ? publicQueueSnapshot.upcomingTokens
+        .filter((token) => token.status === "waiting")
+        .slice(0, 5)
+    : [];
+  const tokenShownAsServing = servingToken ?? waitingTokens[0] ?? null;
+  const waitingCount = hasLiveData ? publicQueueSnapshot.waitingCount : null;
+  const averageWaitMinutes = hasLiveData ? publicQueueSnapshot.estimatedWaitMinutes : null;
+  const servedToday = hasLiveData ? publicQueueSnapshot.servedToday : null;
+  const formattedTime = currentTime?.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }) ?? "—";
+  const formattedDate = currentTime?.toLocaleDateString([], {
+    weekday: "short",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }) ?? "—";
 
   const metrics = [
-    { label: "WAITING", value: waitingCount === null ? "" : String(waitingCount) },
+    { label: "WAITING", value: waitingCount === null ? "—" : String(waitingCount) },
     {
       label: "AVG. WAITING TIME",
-      value: averageWaitMinutes === null ? "" : `${averageWaitMinutes} min`,
+      value: averageWaitMinutes === null ? "—" : `${averageWaitMinutes} min`,
     },
-    { label: "SERVED TODAY", value: servedToday === null ? "" : String(servedToday) },
+    { label: "SERVED TODAY", value: servedToday === null ? "—" : String(servedToday) },
   ];
 
   return (
     <main className="public-display">
       <header className="display-header">
-        <strong>Queueless</strong>
-        <h1>Public Queue Display</h1>
+        <strong className="display-brand">Queueless</strong>
+        <div className="display-clock">
+          <time dateTime={currentTime?.toISOString()}>{formattedTime}</time>
+          <span>{formattedDate}</span>
+        </div>
       </header>
 
       <div className="display-main">
         <section
           className="serving-card"
-          aria-label={servingToken ? "Now serving" : "No token serving"}
+          aria-label={tokenShownAsServing ? "Now serving" : "Queue status"}
         >
-          <h2>{servingToken ? "NOW SERVING" : "NO SERVING"}</h2>
-          {servingToken ? (
+          <h2>NOW SERVING</h2>
+          {tokenShownAsServing ? (
             <>
               <strong className="serving-number">
-                {displayTokenNumber(servingToken.tokenNumber)}
+                {displayTokenNumber(tokenShownAsServing.tokenNumber)}
               </strong>
               <div className="serving-divider" />
               <p className="serving-detail">Please proceed to Counter 1</p>
+              <p className="serving-name">{tokenShownAsServing.visitorName}</p>
             </>
           ) : (
-            <p className="display-empty-state">No token is currently viewing</p>
+            <p className="display-empty-state">
+              {hasLiveData ? "No tokens are currently waiting" : "Live queue data is unavailable"}
+            </p>
           )}
         </section>
 
@@ -99,6 +124,11 @@ export default function PublicQueueDisplay() {
           </div>
         ))}
       </section>
+      {publicApiStatus === "failed" && (
+        <p className="display-api-error" role="status">
+          Live queue data is unavailable. {apiError}
+        </p>
+      )}
     </main>
   );
 }

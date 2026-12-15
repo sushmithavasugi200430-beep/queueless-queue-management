@@ -72,18 +72,30 @@ try {
 
     $statusInput = $_GET['status'] ?? 'all';
     $searchInput = $_GET['search'] ?? '';
-    if (!is_string($statusInput) || !is_string($searchInput)) {
+    $queueDateInput = $_GET['queue_date'] ?? 'all';
+    if (
+        !is_string($statusInput)
+        || !is_string($searchInput)
+        || !is_string($queueDateInput)
+    ) {
         json_response([
             'success' => false,
-            'message' => 'status and search must be strings.',
+            'message' => 'status, search, and queue_date must be strings.',
         ], 422);
     }
     $status = strtolower(trim($statusInput));
+    $queueDate = strtolower(trim($queueDateInput));
     $validStatuses = ['all', 'waiting', 'serving', 'completed', 'skipped', 'cancelled'];
     if (!in_array($status, $validStatuses, true)) {
         json_response([
             'success' => false,
             'message' => 'status must be all, waiting, serving, completed, skipped, or cancelled.',
+        ], 422);
+    }
+    if (!in_array($queueDate, ['all', 'today'], true)) {
+        json_response([
+            'success' => false,
+            'message' => 'queue_date must be all or today.',
         ], 422);
     }
 
@@ -100,6 +112,9 @@ try {
     if ($status !== 'all') {
         $conditions[] = 't.status = :status';
         $parameters['status'] = $status;
+    }
+    if ($queueDate === 'today') {
+        $conditions[] = 't.queue_date = CURRENT_DATE()';
     }
     if ($search !== '') {
         $conditions[] = '(t.visitor_name LIKE :search_name

@@ -68,37 +68,13 @@ try {
     $position = null;
     $estimatedWait = null;
     if ($token['status'] === 'waiting') {
-        $positionStatement = $pdo->prepare(
-            "SELECT COUNT(*)
-             FROM queue_tokens
-             WHERE service_id = :service_id
-               AND queue_date = :queue_date
-               AND status = 'waiting'
-               AND token_number <= :token_number"
+        $waitEstimate = calculate_queue_wait_estimate(
+            $pdo,
+            (int) $token['id'],
+            (string) $token['queue_date']
         );
-        $positionStatement->execute([
-            'service_id' => $token['service_id'],
-            'queue_date' => $token['queue_date'],
-            'token_number' => $token['token_number'],
-        ]);
-        $position = (int) $positionStatement->fetchColumn();
-
-        $averageStatement = $pdo->prepare(
-            'SELECT AVG(TIMESTAMPDIFF(SECOND, created_at, called_at)) / 60
-             FROM queue_tokens
-             WHERE service_id = :service_id
-               AND queue_date = :queue_date
-               AND called_at IS NOT NULL'
-        );
-        $averageStatement->execute([
-            'service_id' => $token['service_id'],
-            'queue_date' => $token['queue_date'],
-        ]);
-        $averageValue = $averageStatement->fetchColumn();
-        $average = $averageValue === false || $averageValue === null
-            ? 0.0
-            : (float) $averageValue;
-        $estimatedWait = max(0, (int) ceil($position * $average));
+        $position = $waitEstimate['queue_position'];
+        $estimatedWait = $waitEstimate['estimated_wait_minutes'];
     } elseif ($token['status'] === 'serving') {
         $position = 0;
         $estimatedWait = 0;

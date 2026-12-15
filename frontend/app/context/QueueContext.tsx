@@ -40,6 +40,16 @@ interface QueueStatusSummary {
   servedToday: number | null;
 }
 
+type PublicApiStatus = "checking" | "connected" | "failed";
+
+interface PublicQueueSnapshot {
+  currentlyServing: QueueToken | null;
+  upcomingTokens: QueueToken[];
+  waitingCount: number | null;
+  estimatedWaitMinutes: number | null;
+  servedToday: number | null;
+}
+
 interface ServiceOption {
   id: number;
   name: string;
@@ -47,11 +57,14 @@ interface ServiceOption {
 
 interface QueueContextValue {
   tokens: QueueToken[];
+  queueTokens: QueueToken[];
   services: ServiceOption[];
   isAdminLoggedIn: boolean;
   isLoading: boolean;
   isApiOnline: boolean;
   apiError: string | null;
+  publicApiStatus: PublicApiStatus;
+  publicQueueSnapshot: PublicQueueSnapshot | null;
   dashboardStats: DashboardStats | null;
   queueStatus: QueueStatusSummary;
   checkTokenStatus: (identifier: string) => Promise<QueueToken>;
@@ -63,6 +76,10 @@ interface QueueContextValue {
   loadAdminData: () => Promise<void>;
   registerVisitor: (input: RegisterVisitorInput) => Promise<QueueToken>;
   callNextToken: () => Promise<boolean>;
+  callToken: (id: string) => Promise<boolean>;
+  serveToken: (id: string) => Promise<boolean>;
+  closeCurrentToken: (id: string) => Promise<boolean>;
+  skipWaitingToken: (id: string) => Promise<boolean>;
   updateTokenStatus: (id: string, status: TokenStatus) => Promise<boolean>;
   updateTokenDetails: (id: string, updates: Partial<QueueToken>) => Promise<boolean>;
   loginAdmin: (username: string, password: string, rememberMe?: boolean) => Promise<boolean>;
@@ -77,6 +94,15 @@ interface ApiEnvelope<T> {
   [key: string]: unknown;
 }
 
+function isApiEnvelope(value: unknown): value is ApiEnvelope<unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+
+  return typeof (value as Record<string, unknown>).success === "boolean"
+    && Object.prototype.hasOwnProperty.call(value, "data");
+}
+
 interface ApiToken {
   id: number | string;
   token_number: string;
@@ -86,6 +112,9 @@ interface ApiToken {
   service_id?: number;
   status: string;
   created_at?: string | null;
+  called_at?: string | null;
+  completed_at?: string | null;
+  skipped_at?: string | null;
   queue_position?: number | null;
   estimated_wait_minutes?: number | null;
 }
@@ -103,6 +132,7 @@ interface AdminQueueData {
   currently_serving: ApiToken | null;
   waiting_tokens: ApiToken[];
   waiting_visitors: number;
+  today_tokens: ApiToken[];
 }
 
 class QueueApiError extends Error {
@@ -145,9 +175,9 @@ async function requestApi<T>(
     );
   }
 
-  let payload: ApiEnvelope<T>;
+  let responseBody: unknown;
   try {
-    payload = (await response.json()) as ApiEnvelope<T>;
+    responseBody = await response.json();
   } catch {
     const isProxyUnreachable = response.status === 502 || response.status === 503 || response.status === 504;
     throw new QueueApiError(
@@ -158,7 +188,15 @@ async function requestApi<T>(
     );
   }
 
-  if (!response.ok || payload.success === false) {
+  if (!isApiEnvelope(responseBody)) {
+    throw new QueueApiError(
+      `The PHP API returned an invalid JSON response (${response.status}).`,
+      response.status,
+    );
+  }
+
+  const payload = responseBody as ApiEnvelope<T>;
+  if (!response.ok || payload.success !== true) {
     throw new QueueApiError(
       payload.message || `The PHP API request failed (${response.status}).`,
       response.status,
@@ -194,6 +232,9 @@ function tokenFromApi(token: ApiToken): QueueToken {
     counterName: "",
     status: statusFromApi(token.status),
     createdAt: token.created_at ?? "",
+    ...(token.called_at ? { calledAt: token.called_at } : {}),
+    ...(token.completed_at ? { completedAt: token.completed_at } : {}),
+    ...(token.skipped_at ? { skippedAt: token.skipped_at } : {}),
     ...(token.service_id === undefined ? {} : { serviceId: token.service_id }),
     ...(token.queue_position == null ? {} : { queuePosition: token.queue_position }),
     ...(token.estimated_wait_minutes == null
@@ -204,11 +245,14 @@ function tokenFromApi(token: ApiToken): QueueToken {
 
 export function QueueProvider({ children }: { children: ReactNode }) {
   const [tokens, setTokens] = useState<QueueToken[]>([]);
+  const [queueTokens, setQueueTokens] = useState<QueueToken[]>([]);
   const [services, setServices] = useState<ServiceOption[]>([]);
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isApiOnline, setIsApiOnline] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [publicApiStatus, setPublicApiStatus] = useState<PublicApiStatus>("checking");
+  const [publicQueueSnapshot, setPublicQueueSnapshot] = useState<PublicQueueSnapshot | null>(null);
   const [dashboardStats, setDashboardStats] = useState<DashboardStats | null>(null);
   const [queueStatus, setQueueStatus] = useState<QueueStatusSummary>({
     waitingCount: null,
@@ -232,18 +276,35 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     try {
       const response = await requestApi<PublicDisplayData>("public_display.php");
       const data = response.data;
+      const currentlyServing = data.currently_serving
+        ? tokenFromApi(data.currently_serving)
+        : null;
+      const upcomingTokens = (data.upcoming_tokens ?? data.waiting_tokens ?? [])
+        .map(tokenFromApi);
       const activeTokens = [
-        ...(data.currently_serving ? [data.currently_serving] : []),
-        ...(data.upcoming_tokens ?? data.waiting_tokens ?? []),
-      ].map(tokenFromApi);
-      setTokens(activeTokens);
-      setQueueStatus({
-        waitingCount: data.waiting_visitors ?? activeTokens.filter((token) => token.status === "waiting").length,
+        ...(currentlyServing ? [currentlyServing] : []),
+        ...upcomingTokens,
+      ];
+      const snapshot: PublicQueueSnapshot = {
+        currentlyServing,
+        upcomingTokens,
+        waitingCount: data.waiting_visitors
+          ?? upcomingTokens.filter((token) => token.status === "waiting").length,
         estimatedWaitMinutes: data.average_wait_minutes ?? null,
         servedToday: data.served_today ?? null,
+      };
+      setTokens(activeTokens);
+      setPublicQueueSnapshot(snapshot);
+      setPublicApiStatus("connected");
+      setQueueStatus({
+        waitingCount: snapshot.waitingCount,
+        estimatedWaitMinutes: snapshot.estimatedWaitMinutes,
+        servedToday: snapshot.servedToday,
       });
       connected();
     } catch (error) {
+      setPublicQueueSnapshot(null);
+      setPublicApiStatus("failed");
       reportError(error, "Unable to load public queue data.");
     }
   }, []);
@@ -257,6 +318,7 @@ export function QueueProvider({ children }: { children: ReactNode }) {
           : []),
         ...response.data.waiting_tokens,
       ].map(tokenFromApi);
+      setQueueTokens(response.data.today_tokens.map(tokenFromApi));
       setTokens(activeTokens);
       setQueueStatus((current) => ({
         ...current,
@@ -289,8 +351,8 @@ export function QueueProvider({ children }: { children: ReactNode }) {
 
   const loadAdminData = useCallback(async () => {
     try {
-      const [tokenResponse, statsResponse] = await Promise.all([
-        requestApi<ApiToken[]>("manage_tokens.php?status=all&per_page=100"),
+      const [tokenResponse, statsResponse, queueResponse] = await Promise.all([
+        requestApi<ApiToken[]>("manage_tokens.php?status=all&queue_date=today&per_page=100"),
         requestApi<{
           total_tokens: number;
           waiting_visitors: number;
@@ -310,8 +372,10 @@ export function QueueProvider({ children }: { children: ReactNode }) {
             occurred_at: string;
           }[];
         }>("dashboard_stats.php"),
+        requestApi<AdminQueueData>("queue_control.php"),
       ]);
       setTokens(tokenResponse.data.map(tokenFromApi));
+      setQueueTokens(queueResponse.data.today_tokens.map(tokenFromApi));
       setDashboardStats({
         totalTokens: statsResponse.data.total_tokens,
         waitingVisitors: statsResponse.data.waiting_visitors,
@@ -490,6 +554,62 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const callToken = async (id: string) => {
+    try {
+      await requestApi<ApiToken>("queue_control.php", "POST", {
+        action: "call_token",
+        token_id: id,
+      });
+      await loadAdminData();
+      return true;
+    } catch (error) {
+      reportError(error, "Unable to call the selected token.");
+      return false;
+    }
+  };
+
+  const serveToken = async (id: string) => {
+    try {
+      await requestApi<ApiToken>("queue_control.php", "POST", {
+        action: "serve",
+        token_id: id,
+      });
+      await loadAdminData();
+      return true;
+    } catch (error) {
+      reportError(error, "Unable to start serving the selected token.");
+      return false;
+    }
+  };
+
+  const closeCurrentToken = async (id: string) => {
+    try {
+      await requestApi<ApiToken>("queue_control.php", "PATCH", {
+        action: "close_and_advance",
+        token_id: id,
+      });
+      await loadAdminData();
+      return true;
+    } catch (error) {
+      reportError(error, "Unable to close the active token.");
+      return false;
+    }
+  };
+
+  const skipWaitingToken = async (id: string) => {
+    try {
+      await requestApi<ApiToken>("queue_control.php", "PATCH", {
+        action: "skip_waiting",
+        token_id: id,
+      });
+      await loadAdminData();
+      return true;
+    } catch (error) {
+      reportError(error, "Unable to skip the selected waiting token.");
+      return false;
+    }
+  };
+
   const updateTokenStatus = async (id: string, status: TokenStatus) => {
     const token = tokens.find((item) => item.id === id);
     if (status !== "completed" && status !== "closed") {
@@ -594,11 +714,14 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     <QueueContext.Provider
       value={{
         tokens,
+        queueTokens,
         services,
         isAdminLoggedIn,
         isLoading,
         isApiOnline,
         apiError,
+        publicApiStatus,
+        publicQueueSnapshot,
         dashboardStats,
         queueStatus,
         checkTokenStatus,
@@ -610,6 +733,10 @@ export function QueueProvider({ children }: { children: ReactNode }) {
         loadAdminData,
         registerVisitor,
         callNextToken,
+        callToken,
+        serveToken,
+        closeCurrentToken,
+        skipWaitingToken,
         updateTokenStatus,
         updateTokenDetails,
         loginAdmin,

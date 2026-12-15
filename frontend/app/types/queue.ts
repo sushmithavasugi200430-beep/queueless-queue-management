@@ -9,6 +9,9 @@ export interface QueueToken {
   counterName: string;
   status: TokenStatus;
   createdAt: string;
+  calledAt?: string;
+  completedAt?: string;
+  skippedAt?: string;
   notes?: string;
   serviceId?: number;
   queuePosition?: number;

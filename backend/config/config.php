@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+const ESTIMATED_SERVICE_MINUTES_PER_TOKEN = 5;
+
 function load_queue_database_env_file(string $path): array
 {
     if (!is_file($path)) {
@@ -222,6 +224,16 @@ function is_valid_mobile(string $mobile): bool
         && strlen($digits) <= 15;
 }
 
+function normalize_mobile_digits(string $mobile): string
+{
+    $digits = preg_replace('/\D+/', '', $mobile);
+    if ($digits === null) {
+        return '';
+    }
+
+    return strlen($digits) >= 10 ? substr($digits, -10) : $digits;
+}
+
 function resolve_service_id(PDO $pdo, array $input): ?int
 {
     $serviceId = $input['service_id'] ?? null;
@@ -308,6 +320,39 @@ function create_queue_token(PDO $pdo, array $input): array
     $pdo->beginTransaction();
     try {
         $queueDate = (string) $pdo->query('SELECT CURRENT_DATE()')->fetchColumn();
+        $pdo->query('SELECT id FROM services FOR UPDATE')->fetchAll();
+
+        $normalizedMobile = normalize_mobile_digits($mobile);
+        $storedMobileDigits = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(t.mobile, '+', ''), ' ', ''), '-', ''), '(', ''), ')', ''), '.', '')";
+        $mobileCondition = strlen($normalizedMobile) === 10
+            ? "RIGHT({$storedMobileDigits}, 10) = :mobile"
+            : "{$storedMobileDigits} = :mobile";
+        $duplicateStatement = $pdo->prepare(
+            "SELECT t.id, t.status, t.token_number, t.service_id, t.queue_date
+             FROM queue_tokens t
+             WHERE t.queue_date = :queue_date
+               AND {$mobileCondition}
+             ORDER BY t.created_at DESC, t.id DESC
+             LIMIT 1
+             FOR UPDATE"
+        );
+        $duplicateStatement->execute([
+            'queue_date' => $queueDate,
+            'mobile' => $normalizedMobile,
+        ]);
+        $existingToken = $duplicateStatement->fetch();
+        if ($existingToken !== false) {
+            $pdo->rollBack();
+            $cancelled = $existingToken['status'] === 'cancelled';
+            $tokenNumber = format_token_number($existingToken);
+            json_response([
+                'success' => false,
+                'message' => $cancelled
+                    ? "Cancelled Token {$tokenNumber} already exists for this phone number today. A new token cannot be generated today."
+                    : "Token {$tokenNumber} has already been generated for this phone number today.",
+            ], 409);
+        }
+
         $createCounter = $pdo->prepare(
             'INSERT INTO service_counters (service_id, counter_date, last_token_number)
              VALUES (:service_id, :counter_date, 0)
@@ -356,18 +401,7 @@ function create_queue_token(PDO $pdo, array $input): array
             'counter_date' => $queueDate,
         ]);
 
-        $positionStatement = $pdo->prepare(
-            "SELECT COUNT(*)
-             FROM queue_tokens
-             WHERE service_id = :service_id
-               AND queue_date = :queue_date
-               AND status = 'waiting'"
-        );
-        $positionStatement->execute([
-            'service_id' => $serviceId,
-            'queue_date' => $queueDate,
-        ]);
-        $queuePosition = (int) $positionStatement->fetchColumn();
+        $waitEstimate = calculate_queue_wait_estimate($pdo, $tokenId, $queueDate);
         $pdo->commit();
 
         return [
@@ -383,8 +417,8 @@ function create_queue_token(PDO $pdo, array $input): array
             'visitor_name' => $visitorName,
             'mobile' => $mobile,
             'status' => 'waiting',
-            'queue_position' => $queuePosition,
-            'estimated_wait_minutes' => $queuePosition * 5,
+            'queue_position' => $waitEstimate['queue_position'],
+            'estimated_wait_minutes' => $waitEstimate['estimated_wait_minutes'],
             'queue_date' => $queueDate,
         ];
     } catch (Throwable $exception) {
@@ -393,6 +427,46 @@ function create_queue_token(PDO $pdo, array $input): array
         }
         throw $exception;
     }
+}
+
+function calculate_queue_wait_estimate(PDO $pdo, int $tokenId, string $queueDate): array
+{
+    $today = (string) $pdo->query('SELECT CURRENT_DATE()')->fetchColumn();
+    if ($queueDate !== $today) {
+        return [
+            'queue_position' => 0,
+            'estimated_wait_minutes' => 0,
+        ];
+    }
+
+    $aheadStatement = $pdo->prepare(
+        "SELECT COUNT(*)
+         FROM queue_tokens AS ahead
+         JOIN queue_tokens AS target ON target.id = :token_id
+         WHERE ahead.queue_date = :queue_date
+           AND target.queue_date = :target_queue_date
+           AND (
+               ahead.status = 'serving'
+               OR (
+                   ahead.status = 'waiting'
+                   AND (
+                       ahead.created_at < target.created_at
+                       OR (ahead.created_at = target.created_at AND ahead.id < target.id)
+                   )
+               )
+           )"
+    );
+    $aheadStatement->execute([
+        'token_id' => $tokenId,
+        'queue_date' => $queueDate,
+        'target_queue_date' => $queueDate,
+    ]);
+    $tokensAhead = (int) $aheadStatement->fetchColumn();
+
+    return [
+        'queue_position' => $tokensAhead + 1,
+        'estimated_wait_minutes' => $tokensAhead * ESTIMATED_SERVICE_MINUTES_PER_TOKEN,
+    ];
 }
 
 function format_token_number(array $token): string

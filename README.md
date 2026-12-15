@@ -6,7 +6,7 @@
 
 ## 2. Project Overview
 
-Queueless is a web-based queue management system designed to make service queues easier to use and manage. Its React frontend lets visitors register for a service and receive a digital queue token. Visitor registration, token confirmation, and the public queue display use the PHP APIs; the admin and queue-management screens currently use sample browser data.
+Queueless is a web-based queue management system designed to make service queues easier to use and manage. Its React frontend lets visitors register for a service and receive a digital queue token. Visitor registration, token confirmation, public queue display, and authenticated admin queue management use PHP APIs backed by MySQL.
 
 ## 3. Project Objectives
 
@@ -28,7 +28,7 @@ Queueless is a web-based queue management system designed to make service queues
 - Queue Control
 - Closed Token Editing
 
-The project contains React frontend screens and PHP API endpoints for these features. Visitor and public-display flows use the APIs; the admin demo screens are not yet connected to them.
+The project contains React frontend screens and PHP API endpoints for these features. Visitor, public-display, dashboard, token-management, and queue-control flows use the database-backed APIs.
 
 ## 5. Project Modules
 
@@ -147,17 +147,16 @@ Open `http://127.0.0.1:8000/`. The root PHP page serves the built React app from
 
 For frontend development with Vite hot reload, keep the PHP server running on port `8000`, open a second terminal in `frontend/`, run `npm run dev`, and visit `http://127.0.0.1:5173/`. Vite proxies `/backend` API requests to the PHP server.
 
-The registration endpoint accepts a JSON `POST` with `service`, `visitor_name`, and `mobile`. The public display endpoint accepts `GET`; token status accepts `GET` with `token_id`. Admin and queue-management screens remain browser demos and are not connected to the PHP admin APIs.
+The registration endpoint accepts a JSON `POST` with `service`, `visitor_name`, and `mobile`. The public display endpoint accepts `GET`; token status accepts `GET` with `token_id`. Admin and queue-management endpoints require an authenticated admin session and use live database records.
 
 The token confirmation screen can refresh token/queue status and cancel a waiting token. Cancellation uses `POST cancel_token.php` with `token_id` and the registered `mobile`; the endpoint verifies both and rejects tokens that are no longer waiting.
 
 ## 9. Current Development Status
 
-The project is in **Phase 2 – Core Development**. All frontend pages are rendered with React and built with Vite. The PHP API files and MySQL schema are in place. Configure the local database connection and ensure `queueless_db` exists before registering visitors. Visitor registration, token confirmation, and the public queue display use the database-backed APIs. Admin and queue-management screens still demonstrate sample browser data.
+The project is in **Phase 2 – Core Development**. All frontend pages are rendered with React and built with Vite. The PHP API files and MySQL schema are in place. Configure the local database connection and ensure `queueless_db` exists before registering visitors. Visitor registration, token confirmation, public queue display, and admin queue management use the database-backed APIs.
 
 ## 10. Future Enhancements
 
-- Connect the admin and queue-management screens to the PHP endpoints.
 - Add end-to-end testing for frontend and API workflows.
 - Add real-time queue updates.
 - Prepare deployment configuration and production security settings.

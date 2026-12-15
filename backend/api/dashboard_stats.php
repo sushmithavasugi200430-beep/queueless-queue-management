@@ -11,19 +11,11 @@ try {
         "SELECT
             COUNT(*) AS total_tokens,
             COALESCE(SUM(status = 'waiting'), 0) AS waiting_visitors,
-            COALESCE(SUM(status = 'completed'), 0) AS completed_tokens,
-            AVG(CASE
-                WHEN called_at IS NOT NULL
-                THEN TIMESTAMPDIFF(SECOND, created_at, called_at) / 60
-                ELSE NULL
-            END) AS average_wait_minutes
+            COALESCE(SUM(status = 'completed'), 0) AS completed_tokens
          FROM queue_tokens
          WHERE queue_date = CURRENT_DATE()"
     );
     $stats = $statement->fetch();
-    $averageWait = $stats['average_wait_minutes'] === null
-        ? 0
-        : (float) $stats['average_wait_minutes'];
 
     $hourlyStatement = $pdo->query(
         "SELECT HOUR(created_at) AS hour, COUNT(*) AS token_count
@@ -117,7 +109,9 @@ try {
             'total_tokens' => (int) $stats['total_tokens'],
             'waiting_visitors' => (int) $stats['waiting_visitors'],
             'completed_tokens' => (int) $stats['completed_tokens'],
-            'average_wait_minutes' => max(0, (int) ceil($averageWait)),
+            'average_wait_minutes' => (int) $stats['waiting_visitors'] > 0
+                ? ESTIMATED_SERVICE_MINUTES_PER_TOKEN
+                : 0,
             'tokens_per_hour' => $tokensPerHour,
             'currently_serving' => $currentlyServing === false
                 ? null

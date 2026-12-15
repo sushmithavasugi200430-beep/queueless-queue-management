@@ -63,18 +63,6 @@ try {
     $waitingCount = (int) $countSummary['waiting_count'];
     $servedToday = (int) $countSummary['served_today'];
 
-    $averageStatement = $pdo->prepare(
-        'SELECT AVG(TIMESTAMPDIFF(SECOND, t.created_at, t.called_at)) / 60
-         FROM queue_tokens t
-         WHERE t.queue_date = CURRENT_DATE()
-           AND t.called_at IS NOT NULL' . $serviceFilter
-    );
-    $averageStatement->execute($parameters);
-    $averageValue = $averageStatement->fetchColumn();
-    $averageWait = $averageValue === false || $averageValue === null
-        ? null
-        : max(0, (int) ceil((float) $averageValue));
-
     $formatPublicToken = static function (array $token): array {
         return [
             'id' => (int) $token['id'],
@@ -92,7 +80,9 @@ try {
             'currently_serving' => $current === false ? null : $formatPublicToken($current),
             'upcoming_tokens' => array_map($formatPublicToken, $waiting),
             'waiting_visitors' => $waitingCount,
-            'average_wait_minutes' => $averageWait,
+            'average_wait_minutes' => $waitingCount > 0
+                ? ESTIMATED_SERVICE_MINUTES_PER_TOKEN
+                : 0,
             'served_today' => $servedToday,
         ],
     ]);

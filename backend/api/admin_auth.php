@@ -123,11 +123,27 @@ try {
     $statement->execute(['username' => $username]);
     $admin = $statement->fetch();
 
-    if ($admin === false || !password_verify($password, $admin['password_hash'])) {
+    if (
+        $admin === false
+        || !is_string($admin['password_hash'])
+        || !password_verify($password, $admin['password_hash'])
+    ) {
         json_response([
             'success' => false,
             'message' => 'Invalid username or password.',
         ], 401);
+    }
+
+    if (password_needs_rehash($admin['password_hash'], PASSWORD_DEFAULT)) {
+        $rehashStatement = $pdo->prepare(
+            'UPDATE admin_users
+             SET password_hash = :password_hash
+             WHERE id = :id'
+        );
+        $rehashStatement->execute([
+            'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+            'id' => $admin['id'],
+        ]);
     }
 
     session_regenerate_id(true);

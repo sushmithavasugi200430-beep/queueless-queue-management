@@ -52,6 +52,12 @@ Queueless is a full-stack queue management system consisting of:
    ```
 
 4. **Optional — Set or reset the MySQL `admin` password:**
+   Back up the database first. If your existing `admin_users` table stores plaintext values in a `password` column, verify `QUEUELESS_DB_NAME` in `backend/.env` points to the database you use in phpMyAdmin, then run this one-time migration from the project root:
+   ```powershell
+   C:\xampp\php\php.exe backend\scripts\migrate_admin_passwords.php
+   ```
+   It hashes existing passwords into `password_hash` and removes the plaintext column. The API does not accept or store plaintext passwords.
+
    If you want to set a known password for the database `admin` account (for example `1234` for local testing), generate a bcrypt hash with PHP and update `admin_users`:
    ```powershell
    C:\xampp\php\php.exe -r "echo password_hash('your-password', PASSWORD_DEFAULT);"
@@ -128,7 +134,7 @@ Once **MySQL**, **PHP (`:8000`)**, and **Frontend (`:5173`)** are all running:
 | Visitor Home | `http://localhost:5173/` | Register a visitor, switch to **Check status** to look up a token or phone number, or open **Admin Sign In**. Only the active view is shown; token results use live database data and refresh automatically. |
 | Public Queue Display | `http://localhost:5173/display` | Live board showing currently serving and waiting tokens (auto-refreshes every 15 seconds). |
 | Admin Login | `http://localhost:5173/admin/login` | Sign in against `admin_users` in MySQL (`POST /backend/api/admin_auth.php`). |
-| Admin Dashboard | `http://localhost:5173/admin/dashboard` | View dashboard stats, inspect all tokens, call next token, mark tokens completed/skipped, and edit skipped token details. |
+| Admin Dashboard | `http://localhost:5173/admin/dashboard` | View live dashboard data, inspect tokens, and use Queue Control to call/serve waiting visitors, close the active token and advance, or skip a waiting token. The control panel shows the active visitor, mobile number, registration time, service start time, and running timer. |
 
 ---
 
