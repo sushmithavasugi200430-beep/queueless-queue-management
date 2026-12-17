@@ -39,7 +39,6 @@ if ($method === 'GET') {
             : null,
     ]);
 }
-
 if ($action === 'logout') {
     $cookieParams = session_get_cookie_params();
     $_SESSION = [];
