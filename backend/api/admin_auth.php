@@ -26,6 +26,7 @@ if ($action === 'login') {
     $rememberMe = $rememberMeInput;
 }
 start_admin_session($rememberMe);
+
 if ($method === 'GET') {
     $authenticated = !empty($_SESSION['admin_user_id']);
     json_response([
