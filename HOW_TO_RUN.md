@@ -11,11 +11,11 @@ Queueless is a full-stack queue management system consisting of:
 
 1. **Development mode (recommended):**
    - **MySQL** runs on `127.0.0.1:3306` serving `queueless_db`.
-   - **PHP built-in server** runs at `http://127.0.0.1:8000` with document root `c:\Projects\queueless`.
-   - **Vite / React Router dev server** runs at `http://localhost:5173` (or `http://127.0.0.1:5173`) and proxies `/backend/*` requests to `http://127.0.0.1:8000` (configured in `frontend/vite.config.ts`), keeping frontend and API requests same-origin so admin session cookies (`PHPSESSID`) work reliably.
+   - **PHP built-in server** runs at `http://localhost:8000` with document root `c:\Projects\queueless`.
+   - **Vite / React Router dev server** runs at `http://localhost:5173` (or `http://127.0.0.1:5173`) and calls `http://localhost:8000/backend/api` directly. PHP allows credentialed CORS requests from the local frontend origins so admin session cookies (`PHPSESSID`) work.
 2. **Production build mode:**
    - Building `frontend/` (`npm run build`) generates `frontend/build/client` and `frontend/build/server/index.js`.
-   - Running `npm run start` serves the React Router app on `http://localhost:3000`, which communicates with `http://127.0.0.1:8000/backend/api` via CORS (origins configured in `backend/config/config.php`).
+   - Running `npm run start` serves the React Router app on `http://localhost:3000`, which communicates with `http://localhost:8000/backend/api` via credentialed CORS (origins configured in `backend/config/config.php`).
 
 ---
 
@@ -87,14 +87,14 @@ Queueless is a full-stack queue management system consisting of:
 2. **Start the PHP development server** from the project root (`c:\Projects\queueless`):
    ```powershell
    Set-Location c:\Projects\queueless
-   C:\xampp\php\php.exe -S 127.0.0.1:8000 -t c:\Projects\queueless
+   C:\xampp\php\php.exe -S localhost:8000 -t c:\Projects\queueless
    ```
-   *(If `php` is on your system `PATH`, `php -S 127.0.0.1:8000 -t .` works too. Keep this terminal open.)*
+   *(If `php` is on your system `PATH`, `php -S localhost:8000 -t .` works too. Keep this terminal open.)*
 
 3. **Verify the backend & database connection:**
-   Open `http://127.0.0.1:8000/backend/api/public_display.php` in your browser or run:
+   Open `http://localhost:8000/backend/api/public_display.php` in your browser or run:
    ```powershell
-   Invoke-RestMethod http://127.0.0.1:8000/backend/api/public_display.php
+   Invoke-RestMethod http://localhost:8000/backend/api/public_display.php
    ```
    You should see JSON with `"success": true`.
 
@@ -105,9 +105,10 @@ Queueless is a full-stack queue management system consisting of:
 1. **Check `frontend/.env`:**
    In development, `frontend/.env` sets:
    ```env
-   VITE_BACKEND_ORIGIN=http://127.0.0.1:8000
+   VITE_API_BASE_URL=http://localhost:8000/backend/api
+   VITE_BACKEND_ORIGIN=http://localhost:8000
    ```
-   Leave `VITE_API_BASE_URL` commented out during `npm run dev` so Vite's proxy (`/backend` → `http://127.0.0.1:8000`) handles all API requests on the same origin.
+   The frontend calls PHP directly using `VITE_API_BASE_URL`; Vite's `/backend` proxy remains available for any same-origin callers.
 
 2. **Install dependencies** (first time only):
    ```powershell
@@ -142,15 +143,15 @@ Once **MySQL**, **PHP (`:8000`)**, and **Frontend (`:5173`)** are all running:
 
 To test the production SSR build:
 
-1. In `frontend/.env`, uncomment or set `VITE_API_BASE_URL=http://127.0.0.1:8000/backend/api`.
+1. In `frontend/.env`, set `VITE_API_BASE_URL=http://localhost:8000/backend/api`.
 2. Build and start the React Router server:
    ```powershell
    Set-Location c:\Projects\queueless\frontend
    npm run build
    npm run start
    ```
-3. Keep MySQL (`3306`) and PHP (`127.0.0.1:8000`) running, then open `http://127.0.0.1:3000/`.
-   *(Using `127.0.0.1:3000` keeps the host consistent with `127.0.0.1:8000` so `SameSite=Lax` admin session cookies are sent by the browser.)*
+3. Keep MySQL (`3306`) and PHP (`localhost:8000`) running, then open `http://localhost:3000/`.
+   *(The PHP API allows the configured local frontend origins and credentials for admin session cookies.)*
 
 ---
 
@@ -165,4 +166,4 @@ To test the production SSR build:
 - **PowerShell blocks `npm` (`PSSecurityException`):**
   Run `npm.cmd` instead of `npm` (for example: `npm.cmd run dev`).
 - **Port `8000` or `5173` already in use:**
-  Stop the existing process on that port, or start PHP on another port (e.g., `8080`) and update `VITE_BACKEND_ORIGIN=http://127.0.0.1:8080` in `frontend/.env`.
+  Stop the existing process on that port, or start PHP on another port (e.g., `8080`) and update both `VITE_API_BASE_URL=http://localhost:8080/backend/api` and `VITE_BACKEND_ORIGIN=http://localhost:8080` in `frontend/.env`.

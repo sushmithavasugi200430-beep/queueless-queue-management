@@ -17,6 +17,29 @@ try {
     );
     $stats = $statement->fetch();
 
+    $averageWaitStatement = $pdo->query(
+        "SELECT
+            AVG(
+                CASE
+                    WHEN queue_date = CURRENT_DATE()
+                    THEN TIMESTAMPDIFF(SECOND, created_at, called_at) / 60
+                END
+            ) AS today_average_minutes,
+            AVG(TIMESTAMPDIFF(SECOND, created_at, called_at) / 60)
+                AS last_7_days_average_minutes
+         FROM queue_tokens
+         WHERE queue_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 6 DAY)
+           AND queue_date <= CURRENT_DATE()
+           AND called_at IS NOT NULL"
+    );
+    $averageWaits = $averageWaitStatement->fetch();
+    $averageWaitToday = $averageWaits['today_average_minutes'] === null
+        ? null
+        : round((float) $averageWaits['today_average_minutes'], 1);
+    $averageWaitLast7Days = $averageWaits['last_7_days_average_minutes'] === null
+        ? null
+        : round((float) $averageWaits['last_7_days_average_minutes'], 1);
+
     $hourlyStatement = $pdo->query(
         "SELECT HOUR(created_at) AS hour, COUNT(*) AS token_count
          FROM queue_tokens
@@ -45,7 +68,7 @@ try {
             queue_date,
             service_id,
             visitor_name,
-            'Token generated' AS activity,
+            'Registered' AS activity,
             'waiting' AS status,
             created_at AS occurred_at
          FROM queue_tokens
@@ -57,7 +80,7 @@ try {
             queue_date,
             service_id,
             visitor_name,
-            'Called to serve' AS activity,
+            'Called to counter' AS activity,
             'serving' AS status,
             called_at AS occurred_at
          FROM queue_tokens
@@ -69,7 +92,7 @@ try {
             queue_date,
             service_id,
             visitor_name,
-            'Completed' AS activity,
+            'Service closed' AS activity,
             'completed' AS status,
             completed_at AS occurred_at
          FROM queue_tokens
@@ -81,7 +104,7 @@ try {
             queue_date,
             service_id,
             visitor_name,
-            'Skipped' AS activity,
+            'Skipped (no show)' AS activity,
             'skipped' AS status,
             skipped_at AS occurred_at
          FROM queue_tokens
@@ -109,9 +132,8 @@ try {
             'total_tokens' => (int) $stats['total_tokens'],
             'waiting_visitors' => (int) $stats['waiting_visitors'],
             'completed_tokens' => (int) $stats['completed_tokens'],
-            'average_wait_minutes' => (int) $stats['waiting_visitors'] > 0
-                ? ESTIMATED_SERVICE_MINUTES_PER_TOKEN
-                : 0,
+            'average_wait_minutes' => $averageWaitToday,
+            'average_wait_last_7_days_minutes' => $averageWaitLast7Days,
             'tokens_per_hour' => $tokensPerHour,
             'currently_serving' => $currentlyServing === false
                 ? null

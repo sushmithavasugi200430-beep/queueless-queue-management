@@ -136,14 +136,14 @@ Queueless/
    Set any other connection value the same way, replacing `PASS` with `HOST`, `PORT`, `NAME`, or `USER`. Leave `QUEUELESS_DB_PASS` unset if the account has an empty password. Do not put your real password in a public repository.
 3. Start PHP's local development server:
    ```powershell
-   C:\xampp\php\php.exe -S 127.0.0.1:8000 -t C:\Projects\queueless
+   C:\xampp\php\php.exe -S localhost:8000 -t C:\Projects\queueless
    ```
-   If `php` is already on your PATH, you can use `php -S 127.0.0.1:8000 -t C:\Projects\queueless` instead. Keep this terminal open while testing.
-4. Open `http://127.0.0.1:8000/` for the frontend homepage. The backend API base URL is `http://127.0.0.1:8000/backend/api/`. For example, the visitor-registration endpoint is `http://127.0.0.1:8000/backend/api/register_visitor.php`.
+   If `php` is already on your PATH, you can use `php -S localhost:8000 -t C:\Projects\queueless` instead. Keep this terminal open while testing.
+4. Open `http://localhost:8000/` for the frontend homepage. The backend API base URL is `http://localhost:8000/backend/api/`. For example, the visitor-registration endpoint is `http://localhost:8000/backend/api/register_visitor.php`.
 
 ### D. Open and test the application
 
-Open `http://127.0.0.1:8000/`. The root PHP page serves the built React app from `frontend/dist/`. The visitor registration, token confirmation, and public queue display use the PHP APIs on the same server. Registering a visitor requires a running MySQL service and the existing `queueless_db` database.
+Open `http://localhost:8000/`. The root PHP page serves the built React app from `frontend/dist/`. The visitor registration, token confirmation, and public queue display use the PHP APIs on the same server. Registering a visitor requires a running MySQL service and the existing `queueless_db` database.
 
 For frontend development with Vite hot reload, keep the PHP server running on port `8000`, open a second terminal in `frontend/`, run `npm run dev`, and visit `http://127.0.0.1:5173/`. Vite proxies `/backend` API requests to the PHP server.
 

@@ -25,6 +25,12 @@ function token_list_item(array $token): array
     ];
 }
 
+function token_management_date_is_valid(string $value): bool
+{
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+    return $date !== false && $date->format('Y-m-d') === $value;
+}
+
 try {
     if (isset($_GET['id'])) {
         $id = filter_var($_GET['id'], FILTER_VALIDATE_INT, [
@@ -73,14 +79,22 @@ try {
     $statusInput = $_GET['status'] ?? 'all';
     $searchInput = $_GET['search'] ?? '';
     $queueDateInput = $_GET['queue_date'] ?? 'all';
+    $fromDate = $_GET['from_date'] ?? '';
+    $toDate = $_GET['to_date'] ?? '';
+    $fromTime = $_GET['from_time'] ?? '';
+    $toTime = $_GET['to_time'] ?? '';
     if (
         !is_string($statusInput)
         || !is_string($searchInput)
         || !is_string($queueDateInput)
+        || !is_string($fromDate)
+        || !is_string($toDate)
+        || !is_string($fromTime)
+        || !is_string($toTime)
     ) {
         json_response([
             'success' => false,
-            'message' => 'status, search, and queue_date must be strings.',
+            'message' => 'status, search, queue_date, and date/time filters must be strings.',
         ], 422);
     }
     $status = strtolower(trim($statusInput));
@@ -96,6 +110,36 @@ try {
         json_response([
             'success' => false,
             'message' => 'queue_date must be all or today.',
+        ], 422);
+    }
+    if (
+        ($fromDate !== '' && !token_management_date_is_valid($fromDate))
+        || ($toDate !== '' && !token_management_date_is_valid($toDate))
+    ) {
+        json_response([
+            'success' => false,
+            'message' => 'from_date and to_date must be valid dates in YYYY-MM-DD format.',
+        ], 422);
+    }
+    if (
+        ($fromTime !== '' && !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D', $fromTime))
+        || ($toTime !== '' && !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D', $toTime))
+    ) {
+        json_response([
+            'success' => false,
+            'message' => 'from_time and to_time must be valid times in HH:MM format.',
+        ], 422);
+    }
+    if ($fromDate !== '' && $toDate !== '' && $fromDate > $toDate) {
+        json_response([
+            'success' => false,
+            'message' => 'from_date must not be after to_date.',
+        ], 422);
+    }
+    if ($fromTime !== '' && $toTime !== '' && $fromTime > $toTime) {
+        json_response([
+            'success' => false,
+            'message' => 'from_time must not be after to_time.',
         ], 422);
     }
 
@@ -115,6 +159,22 @@ try {
     }
     if ($queueDate === 'today') {
         $conditions[] = 't.queue_date = CURRENT_DATE()';
+    }
+    if ($fromDate !== '') {
+        $conditions[] = 'DATE(t.created_at) >= :from_date';
+        $parameters['from_date'] = $fromDate;
+    }
+    if ($toDate !== '') {
+        $conditions[] = 'DATE(t.created_at) <= :to_date';
+        $parameters['to_date'] = $toDate;
+    }
+    if ($fromTime !== '') {
+        $conditions[] = 'TIME(t.created_at) >= :from_time';
+        $parameters['from_time'] = $fromTime . ':00';
+    }
+    if ($toTime !== '') {
+        $conditions[] = 'TIME(t.created_at) <= :to_time';
+        $parameters['to_time'] = $toTime . ':59';
     }
     if ($search !== '') {
         $conditions[] = '(t.visitor_name LIKE :search_name

@@ -258,9 +258,6 @@ try {
     }
 
     $pdo->beginTransaction();
-    if (in_array($action, ['close_and_advance', 'skip_waiting'], true)) {
-        $pdo->query('SELECT id FROM services FOR UPDATE')->fetchAll();
-    }
     if ($action === 'skip_waiting') {
         $currentStatement = $pdo->prepare(
             "SELECT t.*, s.service_name
@@ -334,34 +331,6 @@ try {
         ]);
     }
 
-    $next = null;
-    if (in_array($action, ['close_and_advance', 'skip_waiting'], true)) {
-        $servingStatement = $pdo->query(
-            "SELECT id
-             FROM queue_tokens
-             WHERE queue_date = CURRENT_DATE() AND status = 'serving'
-             LIMIT 1
-             FOR UPDATE"
-        );
-        $hasServing = $servingStatement->fetchColumn() !== false;
-        if (!$hasServing) {
-            $nextStatement = $pdo->query(
-                "SELECT t.*, s.service_name
-                 FROM queue_tokens t
-                 JOIN services s ON s.id = t.service_id
-                 WHERE t.queue_date = CURRENT_DATE() AND t.status = 'waiting'
-                 ORDER BY t.created_at ASC, t.id ASC
-                 LIMIT 1
-                 FOR UPDATE"
-            );
-            $next = $nextStatement->fetch();
-            if ($next !== false) {
-                mark_queue_token_serving($pdo, $next);
-            } else {
-                $next = null;
-            }
-        }
-    }
     $pdo->commit();
 
     $current['status'] = $newStatus;
@@ -371,9 +340,6 @@ try {
         'message' => 'Token marked as ' . $newStatus . '.',
         'data' => queue_token_summary($current),
     ];
-    if ($next !== null) {
-        $response['next_token'] = queue_token_summary($next);
-    }
     json_response($response);
 } catch (PDOException $exception) {
     if ($pdo->inTransaction()) {

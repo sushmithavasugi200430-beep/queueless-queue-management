@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useQueue } from "../context/QueueContext";
 
+const AVERAGE_WAIT_DISPLAY_MINUTES = 15;
+
 export function meta() {
   return [{ title: "Public Queue Display | Queueless" }];
 }
@@ -42,25 +44,25 @@ export default function PublicQueueDisplay() {
     : [];
   const tokenShownAsServing = servingToken ?? waitingTokens[0] ?? null;
   const waitingCount = hasLiveData ? publicQueueSnapshot.waitingCount : null;
-  const averageWaitMinutes = hasLiveData ? publicQueueSnapshot.estimatedWaitMinutes : null;
   const servedToday = hasLiveData ? publicQueueSnapshot.servedToday : null;
-  const formattedTime = currentTime?.toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }) ?? "—";
-  const formattedDate = currentTime?.toLocaleDateString([], {
-    weekday: "short",
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }) ?? "—";
+  const formattedDateTime = currentTime
+    ? `${currentTime.toLocaleDateString([], {
+        weekday: "short",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })} · ${currentTime.toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      })}`
+    : "";
 
   const metrics = [
     { label: "WAITING", value: waitingCount === null ? "—" : String(waitingCount) },
     {
       label: "AVG. WAITING TIME",
-      value: averageWaitMinutes === null ? "—" : `${averageWaitMinutes} min`,
+      value: `${AVERAGE_WAIT_DISPLAY_MINUTES} min`,
     },
     { label: "SERVED TODAY", value: servedToday === null ? "—" : String(servedToday) },
   ];
@@ -70,8 +72,7 @@ export default function PublicQueueDisplay() {
       <header className="display-header">
         <strong className="display-brand">Queueless</strong>
         <div className="display-clock">
-          <time dateTime={currentTime?.toISOString()}>{formattedTime}</time>
-          <span>{formattedDate}</span>
+          <time dateTime={currentTime?.toISOString()}>{formattedDateTime}</time>
         </div>
       </header>
 

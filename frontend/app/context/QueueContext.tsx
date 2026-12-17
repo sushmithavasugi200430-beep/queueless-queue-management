@@ -18,7 +18,8 @@ interface DashboardStats {
   totalTokens: number;
   waitingVisitors: number;
   completedTokens: number;
-  averageWaitMinutes: number;
+  averageWaitMinutes: number | null;
+  averageWaitLast7DaysMinutes: number | null;
   tokensPerHour: number[];
   currentlyServing: {
     tokenNumber: string;
@@ -55,11 +56,21 @@ interface ServiceOption {
   name: string;
 }
 
+export interface TokenManagementFilters {
+  fromDate: string;
+  toDate: string;
+  fromTime: string;
+  toTime: string;
+  status: "all" | "waiting" | "serving" | "completed" | "skipped";
+  search: string;
+}
+
 interface QueueContextValue {
   tokens: QueueToken[];
   queueTokens: QueueToken[];
   services: ServiceOption[];
   isAdminLoggedIn: boolean;
+  adminUsername: string | null;
   isLoading: boolean;
   isApiOnline: boolean;
   apiError: string | null;
@@ -74,6 +85,7 @@ interface QueueContextValue {
   refreshAdminQueue: () => Promise<void>;
   loadServices: () => Promise<void>;
   loadAdminData: () => Promise<void>;
+  loadTokenManagementData: (filters: TokenManagementFilters) => Promise<QueueToken[]>;
   registerVisitor: (input: RegisterVisitorInput) => Promise<QueueToken>;
   callNextToken: () => Promise<boolean>;
   callToken: (id: string) => Promise<boolean>;
@@ -91,6 +103,14 @@ interface ApiEnvelope<T> {
   success: boolean;
   message?: string;
   data: T;
+  pagination?: {
+    page: number;
+    per_page: number;
+    total: number;
+    total_pages: number;
+  };
+  authenticated?: boolean;
+  admin?: { id: number; username: string } | null;
   [key: string]: unknown;
 }
 
@@ -147,7 +167,7 @@ class QueueApiError extends Error {
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.DEV ? "/backend/api" : "http://127.0.0.1:8000/backend/api")
+  "http://localhost:8000/backend/api"
 ).replace(/\/+$/, "");
 
 const QueueContext = createContext<QueueContextValue | null>(null);
@@ -248,6 +268,7 @@ export function QueueProvider({ children }: { children: ReactNode }) {
   const [queueTokens, setQueueTokens] = useState<QueueToken[]>([]);
   const [services, setServices] = useState<ServiceOption[]>([]);
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
+  const [adminUsername, setAdminUsername] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isApiOnline, setIsApiOnline] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
@@ -357,7 +378,8 @@ export function QueueProvider({ children }: { children: ReactNode }) {
           total_tokens: number;
           waiting_visitors: number;
           completed_tokens: number;
-          average_wait_minutes: number;
+          average_wait_minutes: number | null;
+          average_wait_last_7_days_minutes: number | null;
           tokens_per_hour: number[];
           currently_serving: {
             token_number: string;
@@ -381,6 +403,7 @@ export function QueueProvider({ children }: { children: ReactNode }) {
         waitingVisitors: statsResponse.data.waiting_visitors,
         completedTokens: statsResponse.data.completed_tokens,
         averageWaitMinutes: statsResponse.data.average_wait_minutes,
+        averageWaitLast7DaysMinutes: statsResponse.data.average_wait_last_7_days_minutes,
         tokensPerHour: statsResponse.data.tokens_per_hour,
         currentlyServing: statsResponse.data.currently_serving
           ? {
@@ -407,7 +430,51 @@ export function QueueProvider({ children }: { children: ReactNode }) {
       reportError(error, "Unable to load administrator queue data.");
       if (error instanceof QueueApiError && error.status === 401) {
         setIsAdminLoggedIn(false);
+        setAdminUsername(null);
       }
+    }
+  }, []);
+
+  const loadTokenManagementData = useCallback(async (filters: TokenManagementFilters) => {
+    const hasSearch = filters.search.trim() !== "";
+    const params = new URLSearchParams({
+      from_date: hasSearch ? "" : filters.fromDate,
+      to_date: hasSearch ? "" : filters.toDate,
+      from_time: filters.fromTime,
+      to_time: filters.toTime,
+      status: filters.status,
+      search: filters.search.trim(),
+      queue_date: "all",
+      page: "1",
+      per_page: "100",
+    });
+
+    try {
+      const firstPage = await requestApi<ApiToken[]>(`manage_tokens.php?${params}`);
+      const totalPages = firstPage.pagination?.total_pages ?? 1;
+      const remainingPages: ApiToken[][] = [];
+      for (let firstPageInBatch = 2; firstPageInBatch <= totalPages; firstPageInBatch += 5) {
+        const pageNumbers = Array.from(
+          { length: Math.min(5, totalPages - firstPageInBatch + 1) },
+          (_, index) => firstPageInBatch + index,
+        );
+        const batch = await Promise.all(pageNumbers.map(async (page) => {
+          const pageParams = new URLSearchParams(params);
+          pageParams.set("page", String(page));
+          const response = await requestApi<ApiToken[]>(`manage_tokens.php?${pageParams}`);
+          return response.data;
+        }));
+        remainingPages.push(...batch);
+      }
+      connected();
+      return [firstPage.data, ...remainingPages].flat().map(tokenFromApi);
+    } catch (error) {
+      reportError(error, "Unable to load filtered token records.");
+      if (error instanceof QueueApiError && error.status === 401) {
+        setIsAdminLoggedIn(false);
+        setAdminUsername(null);
+      }
+      throw error;
     }
   }, []);
 
@@ -416,9 +483,10 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     const initialize = async () => {
       await Promise.all([refreshPublicQueue(), loadServices(), (async () => {
         try {
-          const response = await requestApi<{ authenticated: boolean }>("admin_auth.php");
+          const response = await requestApi<null>("admin_auth.php");
           if (active) {
             setIsAdminLoggedIn(response.authenticated === true);
+            setAdminUsername(response.authenticated ? response.admin?.username ?? null : null);
             connected();
           }
         } catch (error) {
@@ -585,7 +653,7 @@ export function QueueProvider({ children }: { children: ReactNode }) {
   const closeCurrentToken = async (id: string) => {
     try {
       await requestApi<ApiToken>("queue_control.php", "PATCH", {
-        action: "close_and_advance",
+        action: "complete",
         token_id: id,
       });
       await loadAdminData();
@@ -664,30 +732,33 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     rememberMe = false,
   ) => {
     try {
-      await requestApi<{ admin: { username: string } }>("admin_auth.php", "POST", {
+      const response = await requestApi<null>("admin_auth.php", "POST", {
         action: "login",
         username,
         password,
         remember_me: rememberMe,
       });
       setIsAdminLoggedIn(true);
+      setAdminUsername(response.admin?.username ?? username);
       connected();
       return true;
     } catch (error) {
       reportError(error, "Unable to sign in.");
       setIsAdminLoggedIn(false);
+      setAdminUsername(null);
       return false;
     }
   };
 
   const registerAdmin = async (username: string, password: string) => {
     try {
-      await requestApi<{ admin: { username: string } }>("admin_auth.php", "POST", {
+      const response = await requestApi<null>("admin_auth.php", "POST", {
         action: "register",
         username,
         password,
       });
       setIsAdminLoggedIn(true);
+      setAdminUsername(response.admin?.username ?? username);
       connected();
       return true;
     } catch (error) {
@@ -700,6 +771,7 @@ export function QueueProvider({ children }: { children: ReactNode }) {
     try {
       await requestApi<unknown>("admin_auth.php", "POST", { action: "logout" });
       setIsAdminLoggedIn(false);
+      setAdminUsername(null);
       connected();
       return true;
     } catch (error) {
@@ -717,6 +789,7 @@ export function QueueProvider({ children }: { children: ReactNode }) {
         queueTokens,
         services,
         isAdminLoggedIn,
+        adminUsername,
         isLoading,
         isApiOnline,
         apiError,
@@ -731,6 +804,7 @@ export function QueueProvider({ children }: { children: ReactNode }) {
         refreshAdminQueue,
         loadServices,
         loadAdminData,
+        loadTokenManagementData,
         registerVisitor,
         callNextToken,
         callToken,

@@ -1276,22 +1276,17 @@ body,
 .display-clock {
   grid-area: clock;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
   justify-self: end;
+  white-space: nowrap;
   color: #fff;
-  font-size: 12px;
-  line-height: 1.25;
 }
 
 .display-clock time {
-  font-size: 14px;
+  font-size: clamp(10px, 1vw, 14px);
   font-variant-numeric: tabular-nums;
   font-weight: 800;
-}
-
-.display-clock span {
-  color: #cbd5e1;
+  line-height: 1.25;
 }
 
 .next-card,
